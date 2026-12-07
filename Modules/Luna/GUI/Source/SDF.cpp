@@ -444,6 +444,32 @@ namespace Luna
                         max(floats[float_index + 2], floats[float_index + 4]) + floats[float_index + 5]);
                     output.next_float = float_index + 6;
                     return ok;
+                case SDFShapeInstruction::triangle:
+                {
+                    if(float_index + 7 > floats.size())
+                    {
+                        return set_error(E_BAD_DATA, "SDF triangle instruction is truncated.");
+                    }
+                    for(u32 i = 1; i < 7; ++i)
+                    {
+                        if(!std::isfinite(floats[float_index + i]))
+                        {
+                            return set_error(E_BAD_DATA, "SDF triangle contains a non-finite coordinate.");
+                        }
+                    }
+                    f32 x0 = floats[float_index + 1], y0 = floats[float_index + 2];
+                    f32 x1 = floats[float_index + 3], y1 = floats[float_index + 4];
+                    f32 x2 = floats[float_index + 5], y2 = floats[float_index + 6];
+                    f32 area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+                    if(!std::isfinite(area) || area == 0.0f)
+                    {
+                        return set_error(E_BAD_DATA, "SDF triangle vertices are collinear or coincident.");
+                    }
+                    output.bounds = bounds_from_min_max(min(x0, min(x1, x2)), min(y0, min(y1, y2)),
+                        max(x0, max(x1, x2)), max(y0, max(y1, y2)));
+                    output.next_float = float_index + 7;
+                    return ok;
+                }
                 case SDFShapeInstruction::union_op:
                 case SDFShapeInstruction::intersection_op:
                 case SDFShapeInstruction::difference_op:
@@ -489,6 +515,7 @@ namespace Luna
                 case SDFShapeInstruction::circle: return 4;
                 case SDFShapeInstruction::ellipse: return 5;
                 case SDFShapeInstruction::capsule: return 6;
+                case SDFShapeInstruction::triangle: return 7;
                 case SDFShapeInstruction::union_op:
                 case SDFShapeInstruction::intersection_op:
                 case SDFShapeInstruction::difference_op:
@@ -628,6 +655,13 @@ namespace Luna
                 }
                 return read_color(floats, last_base + 2);
             }
+        }
+
+        void sdf_shape_add_triangle(Vector<f32>& floats, const Float2U& point0,
+            const Float2U& point1, const Float2U& point2)
+        {
+            floats.push_back((f32)(u32)SDFShapeInstruction::triangle);
+            floats.insert(floats.end(), {point0.x, point0.y, point1.x, point1.y, point2.x, point2.y});
         }
 
         void sdf_shape_add_operation(Vector<f32>& floats, SDFShapeInstruction operation)
@@ -960,6 +994,32 @@ namespace Luna
                 case SDFShapeInstruction::capsule:
                     distance = capsule_distance(floats, offset + 1, point);
                     break;
+                case SDFShapeInstruction::triangle:
+                {
+                    Float2U vertices[3] = {
+                        Float2U(floats[offset + 1], floats[offset + 2]),
+                        Float2U(floats[offset + 3], floats[offset + 4]),
+                        Float2U(floats[offset + 5], floats[offset + 6])
+                    };
+                    f32 squared_distance = F32_MAX;
+                    f32 min_cross = F32_MAX;
+                    f32 max_cross = -F32_MAX;
+                    for(u32 i = 0; i < 3; ++i)
+                    {
+                        Float2U edge = vertices[(i + 1) % 3] - vertices[i];
+                        Float2U delta = point - vertices[i];
+                        f32 amount = clamp((delta.x * edge.x + delta.y * edge.y) /
+                            (edge.x * edge.x + edge.y * edge.y), 0.0f, 1.0f);
+                        Float2U nearest = delta - edge * amount;
+                        squared_distance = min(squared_distance, nearest.x * nearest.x + nearest.y * nearest.y);
+                        f32 cross = edge.x * delta.y - edge.y * delta.x;
+                        min_cross = min(min_cross, cross);
+                        max_cross = max(max_cross, cross);
+                    }
+                    distance = sqrt(squared_distance);
+                    if(min_cross >= 0.0f || max_cross <= 0.0f) distance = -distance;
+                    break;
+                }
                 case SDFShapeInstruction::union_op:
                 case SDFShapeInstruction::intersection_op:
                 case SDFShapeInstruction::difference_op:

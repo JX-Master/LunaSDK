@@ -322,6 +322,15 @@ namespace Luna
             GUI::LayoutConfig layout;
             //! Popup lifetime and input behavior.
             PopupFlag flags = PopupFlag::close_on_outside_click | PopupFlag::close_on_escape;
+            //! Shows an arrow pointing toward @ref arrow_target_rect. Disabled by default.
+            //! The arrow is decorative and does not participate in pointer hit testing.
+            //! Arrow dimensions use the `gui.popup.arrow_width` and `gui.popup.arrow_height` style entries.
+            //! Position and layout describe the panel body. The arrow extends beyond that rectangle.
+            bool show_arrow = false;
+            //! Arrow target rectangle in screen logical coordinates, used when @ref show_arrow is enabled.
+            //! A zero-size rectangle specifies a point. The caller updates this value when the target moves.
+            //! The arrow is omitted if the target overlaps the panel or there is insufficient space.
+            RectF arrow_target_rect = RectF(0.0f, 0.0f, 0.0f, 0.0f);
         };
 
         //! Describes a tooltip layer.

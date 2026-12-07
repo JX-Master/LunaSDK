@@ -11,6 +11,7 @@
 #include "../Base.hpp"
 #include "../Workspace.hpp"
 #include <Luna/Runtime/Blob.hpp>
+#include <Luna/VG/ShapeBuffer.hpp>
 #include "State.generated.hpp"
 
 namespace Luna
@@ -425,6 +426,7 @@ namespace Luna
                 Vector<PopupBuildScope> popup_stack;
                 Vector<MenuBarBuildScope> menu_bar_stack;
                 Vector<DockSpaceBuildScope> dock_space_stack;
+                Ref<VG::IShapeBuffer> popup_shape_buffer;
             };
 
             struct [[Luna::struct("{66221FD7-35D2-4A64-816B-A9838E47621E}")]] ButtonGroupState

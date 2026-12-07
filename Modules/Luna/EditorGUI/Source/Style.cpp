@@ -306,6 +306,10 @@ namespace Luna
                 "Overlay", "Popup content padding.");
             add("gui.popup.gap", GUI::StyleValueType::f32, GUI::style_f32(4.0f),
                 "Overlay", "Popup item gap.");
+            add("gui.popup.arrow_width", GUI::StyleValueType::f32, GUI::style_f32(18.0f),
+                "Overlay", "Popover arrow base width in logical units. Zero disables the arrow.");
+            add("gui.popup.arrow_height", GUI::StyleValueType::f32, GUI::style_f32(10.0f),
+                "Overlay", "Popover arrow height in logical units. Zero disables the arrow.");
             add("gui.popup.backdrop_softness", GUI::StyleValueType::f32,
                 GUI::style_f32(0.0f), "Overlay",
                 "Popup backdrop blur softness. Zero disables capture.");
@@ -593,6 +597,8 @@ namespace Luna
             set_scalar("gui.popup.radius", radius_medium);
             set_scalar("gui.popup.padding", touch ? 12.0f : 7.0f);
             set_scalar("gui.popup.gap", touch ? 7.0f : 4.0f);
+            set_scalar("gui.popup.arrow_width", touch ? 22.0f : 18.0f);
+            set_scalar("gui.popup.arrow_height", touch ? 12.0f : 10.0f);
             set_color("gui.tooltip.background", Float4U(surface1.x, surface1.y, surface1.z, 0.96f));
             set_color("gui.tooltip.border", border_strong);
             set_scalar("gui.tooltip.radius", radius_small);

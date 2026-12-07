@@ -44,6 +44,10 @@ namespace Luna
                     state->popup_stack.clear();
                     state->menu_bar_stack.clear();
                     state->dock_space_stack.clear();
+                    if(state->popup_shape_buffer)
+                    {
+                        state->popup_shape_buffer->get_shape_points(true).clear();
+                    }
                 }
                 lupanic_if_failed(context->set_state(state_id, state.object(), GUI::StateLifetime::next_frame));
                 return state;

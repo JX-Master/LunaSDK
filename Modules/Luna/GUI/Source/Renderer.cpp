@@ -772,6 +772,11 @@ namespace Luna
                     u32 capture_index = U32_MAX;
                     if(command.type == DrawCommandType::backdrop_blur)
                     {
+                        if(command.shape.buffer && (command.shape.num_commands == 0 ||
+                            !rect_visible(command.shape.bounds)))
+                        {
+                            return set_error(E_BAD_DATA, "A backdrop blur shape mask must have a non-empty range and bounds.");
+                        }
                         if(command.element == INVALID_ELEMENT || command.element >= elements.size())
                         {
                             return set_error(E_BAD_DATA,
@@ -1040,7 +1045,7 @@ namespace Luna
                             return;
                         }
                         PreparedDraw draw;
-                        draw.key = make_vg_key(nullptr,
+                        draw.key = make_vg_key(command.shape.buffer,
                             m_backdrop_captures[capture_index].blur_textures[1],
                             default_sampler_desc);
                         draw.command_index = event.command_index;
@@ -1248,6 +1253,18 @@ namespace Luna
                             source_rect.offset_y) / source_rect.height;
                         RectF vg_rect = to_vg_rect(frame_desc, screen_rect);
                         m_draw_list->set_texture(capture.blur_textures[1]);
+                        if(command.shape.buffer)
+                        {
+                            m_draw_list->set_shape_buffer(command.shape.buffer);
+                            const RectF& bounds = command.shape.bounds;
+                            m_draw_list->draw_shape(command.shape.first_command, command.shape.num_commands,
+                                Float2U(vg_rect.offset_x, vg_rect.offset_y),
+                                Float2U(vg_rect.offset_x + vg_rect.width, vg_rect.offset_y + vg_rect.height),
+                                Float2U(bounds.offset_x, bounds.offset_y + bounds.height),
+                                Float2U(bounds.offset_x + bounds.width, bounds.offset_y),
+                                Float4U(1.0f), Float2U(min_u, max_v), Float2U(max_u, min_v));
+                            break;
+                        }
                         auto& points = m_draw_list->get_shape_buffer()->get_shape_points(true);
                         u32 begin = (u32)points.size();
                         if(command.radius > 0.0f)

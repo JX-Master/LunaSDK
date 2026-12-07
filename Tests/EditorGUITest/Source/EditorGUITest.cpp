@@ -43,6 +43,7 @@ namespace
         i32 theme = 0;
         i32 density = 0;
         i32 max_frames = -1;
+        bool show_arrow = false;
     };
 
     struct DemoApp
@@ -206,6 +207,7 @@ namespace
             app.state.section = clamp(options.section, 0, 8);
             app.state.theme = clamp(options.theme, 0, 1);
             app.state.density = clamp(options.density, 0, 1);
+            app.state.popup_show_arrow = options.show_arrow;
             apply_style(app);
             luset(app.state.material_preview, load_texture(device, app.queue, "material-preview.png"));
             luset(app.state.material_sand, load_texture(device, app.queue, "material-sand.png"));
@@ -624,6 +626,141 @@ namespace
         luassert(failed(context->generate_draw_commands()));
     }
 
+    void verify_triangle_sdf()
+    {
+        for(bool reverse : {false, true})
+        {
+            Vector<f32> floats;
+            Float2U a(0.0f, 0.0f), b(10.0f, 0.0f), c(0.0f, 10.0f);
+            GUI::sdf_shape_add_triangle(floats, a, reverse ? c : b, reverse ? b : c);
+            GUI::SDFShapeProgram program;
+            luassert(succeeded(GUI::validate_sdf_shape_program(floats.cspan(), &program)));
+            luassert(program.bounds.width == 10.0f && program.bounds.height == 10.0f);
+            auto inside = GUI::evaluate_sdf_shape(floats.cspan(), Float2U(2.0f, 2.0f));
+            auto outside = GUI::evaluate_sdf_shape(floats.cspan(), Float2U(10.0f, 10.0f));
+            auto edge = GUI::evaluate_sdf_shape(floats.cspan(), Float2U(5.0f, 5.0f));
+            luassert(succeeded(inside) && abs(inside.get() + 2.0f) < 0.001f);
+            luassert(succeeded(outside) && abs(outside.get() - sqrt(50.0f)) < 0.001f);
+            luassert(succeeded(edge) && abs(edge.get()) < 0.001f);
+            floats.pop_back();
+            luassert(failed(GUI::validate_sdf_shape_program(floats.cspan())));
+        }
+        Vector<f32> invalid;
+        GUI::sdf_shape_add_triangle(invalid, Float2U(0.0f), Float2U(1.0f), Float2U(2.0f));
+        luassert(failed(GUI::validate_sdf_shape_program(invalid.cspan())));
+        invalid[1] = F32_INFINITY;
+        luassert(failed(GUI::validate_sdf_shape_program(invalid.cspan())));
+    }
+
+    RV verify_popup_popover(DemoApp& app)
+    {
+        lutry
+        {
+            const RectF anchors[] = {
+                RectF(120.0f, 60.0f, 20.0f, 10.0f), RectF(230.0f, 120.0f, 20.0f, 10.0f),
+                RectF(140.0f, 210.0f, 20.0f, 10.0f), RectF(40.0f, 120.0f, 20.0f, 10.0f),
+                RectF(100.0f, 110.0f, 20.0f, 10.0f), RectF(120.0f, 60.0f, 0.0f, 0.0f)
+            };
+            for(u32 sample = 0; sample < 12; ++sample)
+            {
+                app.gui->set_style_value(Name(EditorGUI::DEFAULT_STYLE_NAME),
+                    Name("gui.popup.backdrop_softness"), GUI::style_f32(sample == 9 ? 0.0f : 30.0f));
+                app.gui->set_style_value(Name(EditorGUI::DEFAULT_STYLE_NAME),
+                    Name("gui.popup.arrow_width"), GUI::style_f32(sample == 11 ? 0.0f : 18.0f));
+                GUI::FrameDesc frame;
+                frame.logical_size = Float2U(320.0f);
+                frame.render_size = UInt2U(640);
+                app.gui->begin_frame(frame);
+                GUI::id_t id = app.gui->make_id("popover.test");
+                EditorGUI::PopupDesc desc;
+                desc.position = Float2U(80.0f);
+                desc.show_arrow = sample != 6;
+                desc.arrow_target_rect = anchors[min(sample, 5u)];
+                if(sample == 8) desc.arrow_target_rect = RectF(120.0f, -30.0f, 0.0f, 0.0f);
+                if(sample == 10) desc.arrow_target_rect = RectF(85.0f, 50.0f, 0.0f, 0.0f);
+                GUI::ElementHandle popup;
+                EditorGUI::open_popup(app.gui, id);
+                if(!EditorGUI::begin_popup(app.gui, id, desc, &popup)) return E_BAD_DATA;
+                GUI::ElementHandle child = EditorGUI::text(app.gui, app.gui->make_id("popover.test.child"), "Popover");
+                RectF body(10.0f, 15.0f, 120.0f, 90.0f);
+                if(sample == 7) body.width = 12.0f;
+                if(sample == 8) body.offset_y = -78.0f;
+                luexp(EditorGUI::end_popup(app.gui, popup, body));
+                luexp(app.gui->generate_draw_commands());
+                bool expected_arrow = sample < 4 || sample == 5 || sample == 9 || sample == 10;
+                u32 shape_count = 0;
+                u32 blur_count = 0;
+                for(const GUI::DrawCommand& command : app.gui->get_draw_commands())
+                {
+                    if(command.type == GUI::DrawCommandType::sdf)
+                    {
+                        ++shape_count;
+                        luassert(command.sdf.shape.num_instructions == (expected_arrow ? 3u : 1u));
+                    }
+                    if(command.type == GUI::DrawCommandType::backdrop_blur)
+                    {
+                        ++blur_count;
+                        luassert((command.shape.buffer != nullptr) == expected_arrow);
+                        if(expected_arrow) luassert(command.shape.num_commands > 0);
+                    }
+                }
+                luassert(shape_count == 2);
+                luassert(blur_count == (sample == 9 ? 0u : 1u));
+                const RectF& child_clip = app.gui->get_element(child.index)->layout_result.clip_rect;
+                luassert(child_clip.offset_x >= body.offset_x && child_clip.offset_y >= body.offset_y);
+                if(expected_arrow)
+                {
+                    const RectF& clip = app.gui->get_element(popup.index)->layout_result.clip_rect;
+                    luassert(clip.width > body.width || clip.height > body.height);
+                    GUI::DrawCommand fill;
+                    for(const GUI::DrawCommand& command : app.gui->get_draw_commands())
+                    {
+                        if(command.type == GUI::DrawCommandType::sdf) fill = command;
+                    }
+                    const RectF& bounds = fill.sdf.shape.bounds;
+                    if(sample == 0 || sample >= 5) luassert(bounds.offset_y < 0.0f);
+                    else if(sample == 1) luassert(bounds.offset_x + bounds.width > body.width);
+                    else if(sample == 2) luassert(bounds.offset_y + bounds.height > body.height);
+                    else luassert(bounds.offset_x < 0.0f);
+                    // Regeneration must keep the frame-owned VG mask alive and produce the same commands.
+                    app.gui->set_layer_screen_position(id, desc.position);
+                    luexp(app.gui->generate_draw_commands());
+                }
+                GUI::RenderTargetDesc target(app.gui_target);
+                target.color_load_op = RHI::LoadOp::clear;
+                luexp(app.renderer->render(app.gui, app.cmdbuf, target));
+                luexp(app.cmdbuf->submit({}, {}, true));
+                app.cmdbuf->wait();
+                luexp(app.cmdbuf->reset());
+                if(sample < 4)
+                {
+                    GUI::InputEvent event;
+                    event.type = GUI::InputEventType::pointer_down;
+                    event.position = Float2U(10.0f);
+                    if(sample == 0)
+                    {
+                        event.position = Float2U(130.0f, 89.0f);
+                        luassert(!app.gui->hit_test(event.position).id);
+                    }
+                    else if(sample == 1) event.position = Float2U(150.0f, 130.0f);
+                    else if(sample == 2)
+                    {
+                        event.type = GUI::InputEventType::key_down;
+                        event.key = KeyCode::esc;
+                    }
+                    app.gui->add_input_event(event);
+                    app.gui->route_input();
+                    EditorGUI::resolve_interactions(app.gui);
+                    luassert(EditorGUI::is_popup_open(app.gui, id) == (sample == 1));
+                }
+                EditorGUI::close_popup(app.gui, id);
+            }
+            apply_style(app);
+        }
+        lucatchret;
+        return ok;
+    }
+
     RV run_demo(const DemoOptions& options)
     {
         lutry
@@ -633,6 +770,8 @@ namespace
             verify_input_text_direction_navigation(app.gui);
             verify_drag_direct_input(app.gui);
             verify_paint_order_generation(app.gui);
+            verify_triangle_sdf();
+            luexp(verify_popup_popover(app));
             GUIWindow::GUIWindowInputAdapter input_adapter;
             input_adapter.window = app.window;
             input_adapter.gui = app.gui;
@@ -752,6 +891,7 @@ int luna_main(int argc, const char* argv[])
         else if(!strcmp(argv[i], "--theme=light")) options.theme = 0;
         else if(!strcmp(argv[i], "--density=compact")) options.density = 0;
         else if(!strcmp(argv[i], "--density=touch")) options.density = 1;
+        else if(!strcmp(argv[i], "--popover")) options.show_arrow = true;
     }
     lupanic_if_failed(Luna::init());
     lupanic_if_failed(run_demo(options));

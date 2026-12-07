@@ -10,6 +10,8 @@
 #include <Luna/Runtime/PlatformDefines.hpp>
 #define LUNA_EDITOR_GUI_API LUNA_EXPORT
 #include "Internal.hpp"
+#include <Luna/VG/Shapes.hpp>
+#include <cmath>
 #include <cstring>
 
 namespace Luna
@@ -22,7 +24,191 @@ namespace Luna
             {
                 const c8* prefix = nullptr;
                 Float4U background_fallback = Float4U(0.0f);
+                bool show_arrow = false;
+                RectF arrow_target_rect = RectF(0.0f, 0.0f, 0.0f, 0.0f);
+                u32 arrow_side = U32_MAX;
+                Float2U arrow[3];
+                Float2U inner_arrow[3];
             };
+
+            static const Float2U ARROW_NORMALS[] = {
+                Float2U(0.0f, -1.0f), Float2U(1.0f, 0.0f),
+                Float2U(0.0f, 1.0f), Float2U(-1.0f, 0.0f)
+            };
+            static const Float2U ARROW_TANGENTS[] = {
+                Float2U(1.0f, 0.0f), Float2U(0.0f, 1.0f),
+                Float2U(-1.0f, 0.0f), Float2U(0.0f, -1.0f)
+            };
+
+            static f32 dot2(const Float2U& a, const Float2U& b)
+            {
+                return a.x * b.x + a.y * b.y;
+            }
+
+            static f32 panel_radius(GUI::IContext* context, const GUI::ElementHandle& element,
+                const RectF& rect)
+            {
+                return clamp(style_scalar(context, element, "gui.popup.radius", 5.0f),
+                    0.0f, min(rect.width, rect.height) * 0.5f);
+            }
+
+            static void configure_popover(GUI::IContext* context, const GUI::ElementHandle& popup,
+                PopupPanelDrawData& data)
+            {
+                data.arrow_side = U32_MAX;
+                if(!data.show_arrow) return;
+                const GUI::Element* element = context->get_element(popup.index);
+                const RectF& rect = element->layout_result.rect;
+                Float2U screen_origin = context->get_layers()[element->layer].screen_position +
+                    Float2U(rect.offset_x, rect.offset_y);
+                const RectF& anchor = data.arrow_target_rect;
+                if(!std::isfinite(anchor.offset_x) || !std::isfinite(anchor.offset_y) ||
+                    !std::isfinite(anchor.width) || !std::isfinite(anchor.height) ||
+                    anchor.width < 0.0f || anchor.height < 0.0f || rect.width <= 2.0f || rect.height <= 2.0f)
+                {
+                    return;
+                }
+                f32 gaps[] = {
+                    screen_origin.y - anchor.offset_y - anchor.height,
+                    anchor.offset_x - screen_origin.x - rect.width,
+                    anchor.offset_y - screen_origin.y - rect.height,
+                    screen_origin.x - anchor.offset_x - anchor.width
+                };
+                u32 side = 0;
+                for(u32 i = 1; i < 4; ++i)
+                {
+                    if(gaps[i] > gaps[side]) side = i;
+                }
+                f32 width = style_scalar(context, popup, "gui.popup.arrow_width", 18.0f);
+                f32 height = min(style_scalar(context, popup, "gui.popup.arrow_height", 10.0f), gaps[side]);
+                f32 radius = panel_radius(context, popup, rect);
+                f32 extent = side % 2 == 0 ? rect.width : rect.height;
+                if(!std::isfinite(width) || !std::isfinite(height) || width <= 2.0f || height <= 2.0f ||
+                    extent < 2.0f * radius + width + 2.0f) return;
+                Float2U origins[] = {Float2U(0.0f), Float2U(rect.width, 0.0f),
+                    Float2U(rect.width, rect.height), Float2U(0.0f, rect.height)};
+                Float2U normal = ARROW_NORMALS[side];
+                Float2U tangent = ARROW_TANGENTS[side];
+                Float2U target(anchor.offset_x + anchor.width * 0.5f - screen_origin.x,
+                    anchor.offset_y + anchor.height * 0.5f - screen_origin.y);
+                f32 center = clamp(dot2(target - origins[side], tangent),
+                    radius + width * 0.5f + 1.0f, extent - radius - width * 0.5f - 1.0f);
+                Float2U base = origins[side] + tangent * center;
+                // Extend the base into the body so the inset shapes overlap at the join.
+                f32 overlap = min(4.0f, min(rect.width, rect.height) * 0.25f);
+                f32 half_width = width * 0.5f * (height + overlap) / height;
+                data.arrow[0] = base - tangent * half_width - normal * overlap;
+                data.arrow[1] = base + normal * height;
+                data.arrow[2] = base + tangent * half_width - normal * overlap;
+                Float2U screen_tip = screen_origin + data.arrow[1];
+                Float2U screen_size = context->get_frame_desc().logical_size;
+                if(screen_tip.x < 1.0f || screen_tip.y < 1.0f ||
+                    screen_tip.x > screen_size.x - 1.0f || screen_tip.y > screen_size.y - 1.0f) return;
+
+                f32 slant = sqrt(half_width * half_width + (height + overlap) * (height + overlap));
+                f32 inradius = half_width * (height + overlap) / (half_width + slant);
+                if(inradius <= 1.0f) return;
+                Float2U incenter = base + normal * (inradius - overlap);
+                f32 scale = (inradius - 1.0f) / inradius;
+                for(u32 i = 0; i < 3; ++i)
+                {
+                    data.inner_arrow[i] = incenter + (data.arrow[i] - incenter) * scale;
+                }
+                if(dot2(data.inner_arrow[1] - origins[side], normal) <= -1.0f) return;
+                data.arrow_side = side;
+                // Descendants keep the original body clip established by apply_layout.
+                GUI::LayoutResult result = element->layout_result;
+                f32 left = min(0.0f, data.arrow[1].x) - 1.0f;
+                f32 top = min(0.0f, data.arrow[1].y) - 1.0f;
+                f32 right = max(rect.width, data.arrow[1].x) + 1.0f;
+                f32 bottom = max(rect.height, data.arrow[1].y) + 1.0f;
+                result.clip_rect = RectF(rect.offset_x + left, rect.offset_y + top, right - left, bottom - top);
+                context->set_layout_result(popup, result);
+            }
+
+            static RV draw_popover_shape(GUI::IContext* context, const GUI::ElementHandle& element,
+                const PopupPanelDrawData& data, f32 inset, Span<const RoundedRectEffect> effects,
+                GUI::paint_order_id_t paint_order_id)
+            {
+                const RectF& rect = context->get_element(element.index)->layout_result.rect;
+                Vector<f32> shape_floats;
+                GUI::sdf_shape_add_operation(shape_floats, GUI::SDFShapeInstruction::union_op);
+                GUI::sdf_shape_add_rounded_rectangle(shape_floats,
+                    RectF(inset, inset, rect.width - inset * 2.0f, rect.height - inset * 2.0f),
+                    Float4U(max(panel_radius(context, element, rect) - inset, 0.0f)));
+                const Float2U* arrow = inset > 0.0f ? data.inner_arrow : data.arrow;
+                GUI::sdf_shape_add_triangle(shape_floats, arrow[0], arrow[1], arrow[2]);
+                auto shape = context->append_sdf_shape_program(shape_floats.cspan());
+                if(failed(shape)) return shape.errcode();
+                Vector<f32> color_floats;
+                for(const RoundedRectEffect& effect : effects)
+                {
+                    if(effect.shadow)
+                    {
+                        GUI::sdf_color_add_shadow(color_floats, effect.color, effect.shadow_desc.offset,
+                            effect.shadow_desc.softness, effect.shadow_desc.spread, GUI::SDFClipDesc::inner(0.0f));
+                    }
+                    else GUI::sdf_color_add_solid(color_floats, effect.color);
+                }
+                auto color = context->append_sdf_color_program(color_floats.cspan());
+                if(failed(color)) return color.errcode();
+                GUI::DrawCommand command;
+                command.type = GUI::DrawCommandType::sdf;
+                command.rect_reference = GUI::DrawCommandRectReference::element;
+                command.sdf.shape = shape.get();
+                command.sdf.color = color.get();
+                context->draw(command, paint_order_id);
+                return ok;
+            }
+
+            static void set_popover_backdrop_mask(GUI::IContext* context,
+                const GUI::ElementHandle& element, const PopupPanelDrawData& data, GUI::DrawCommand& command)
+            {
+                Ref<FrameState> frame = frame_state(context);
+                if(!frame->popup_shape_buffer) frame->popup_shape_buffer = VG::new_shape_buffer();
+                Vector<f32>& points = frame->popup_shape_buffer->get_shape_points(true);
+                const RectF& rect = context->get_element(element.index)->layout_result.rect;
+                f32 radius = max(panel_radius(context, element, rect) - 1.0f, 0.0f);
+                Float2U origins[] = {Float2U(1.0f), Float2U(rect.width - 1.0f, 1.0f),
+                    Float2U(rect.width - 1.0f, rect.height - 1.0f), Float2U(1.0f, rect.height - 1.0f)};
+                u32 begin = (u32)points.size();
+                VG::ShapeBuilder::move_to(points, 1.0f + radius, 1.0f);
+                for(u32 side = 0; side < 4; ++side)
+                {
+                    Float2U tangent = ARROW_TANGENTS[side];
+                    if(side == data.arrow_side)
+                    {
+                        Float2U normal = ARROW_NORMALS[side];
+                        const Float2U* arrow = data.inner_arrow;
+                        f32 tip_distance = dot2(arrow[1] - origins[side], normal);
+                        for(u32 vertex : {0u, 2u})
+                        {
+                            f32 base_distance = dot2(arrow[vertex] - origins[side], normal);
+                            f32 amount = -base_distance / (tip_distance - base_distance);
+                            Float2U join = arrow[vertex] + (arrow[1] - arrow[vertex]) * amount;
+                            VG::ShapeBuilder::line_to(points, join.x, join.y);
+                            if(vertex == 0) VG::ShapeBuilder::line_to(points, arrow[1].x, arrow[1].y);
+                        }
+                    }
+                    Float2U end = origins[(side + 1) % 4] - tangent * radius;
+                    VG::ShapeBuilder::line_to(points, end.x, end.y);
+                    if(radius > 0.0f)
+                    {
+                        VG::ShapeBuilder::circle_to(points, radius, -90.0f + side * 90.0f, side * 90.0f);
+                    }
+                }
+                f32 left = min(1.0f, data.inner_arrow[1].x);
+                f32 top = min(1.0f, data.inner_arrow[1].y);
+                f32 right = max(rect.width - 1.0f, data.inner_arrow[1].x);
+                f32 bottom = max(rect.height - 1.0f, data.inner_arrow[1].y);
+                RectF bounds(left, top, right - left, bottom - top);
+                command.rect = bounds;
+                command.rect_layout_scale = Float4U(0.0f);
+                command.shape.buffer = frame->popup_shape_buffer;
+                command.shape.first_command = begin;
+                command.shape.num_commands = (u32)points.size() - begin;
+                command.shape.bounds = bounds;
+            }
 
             static Ref<PopupState> popup_state(GUI::IContext* context, id_t id, bool create)
             {
@@ -65,10 +251,14 @@ namespace Luna
                 outer_effects[0].shadow_desc.offset = Float2U(0.0f, shadow_softness * 1.4f);
                 outer_effects[0].shadow_desc.softness = shadow_softness * 3.0f;
                 outer_effects[1].color = border;
-                if(RV result = draw_rounded_rect_effects(context, element, RectF(), Float4U(), radius,
-                    Span<const RoundedRectEffect>(outer_effects, 2), paint_order_id); failed(result))
+                bool show_arrow = data->arrow_side != U32_MAX;
+                RV outer_result = show_arrow ? draw_popover_shape(context, element, *data, 0.0f,
+                    Span<const RoundedRectEffect>(outer_effects, 2), paint_order_id) :
+                    draw_rounded_rect_effects(context, element, RectF(), Float4U(), radius,
+                        Span<const RoundedRectEffect>(outer_effects, 2), paint_order_id);
+                if(failed(outer_result))
                 {
-                    return result.errcode();
+                    return outer_result.errcode();
                 }
                 GUI::paint_order_id_t fill_paint_order_id = paint_order_id + 1;
                 if(draw_backdrop)
@@ -79,17 +269,21 @@ namespace Luna
                     backdrop.rect = RectF(1.0f, 1.0f, -2.0f, -2.0f);
                     backdrop.rect_layout_scale = Float4U(0.0f, 0.0f, 1.0f, 1.0f);
                     backdrop.radius = max(radius - 1.0f, 0.0f);
+                    if(show_arrow) set_popover_backdrop_mask(context, element, *data, backdrop);
                     context->draw(backdrop, paint_order_id + 1);
                     fill_paint_order_id = paint_order_id + 2;
                 }
 
                 RoundedRectEffect fill;
                 fill.color = background;
-                if(RV result = draw_rounded_rect_effects(context, element,
-                    RectF(1.0f, 1.0f, -2.0f, -2.0f), Float4U(), max(radius - 1.0f, 0.0f),
-                    Span<const RoundedRectEffect>(&fill, 1), fill_paint_order_id); failed(result))
+                RV fill_result = show_arrow ? draw_popover_shape(context, element, *data, 1.0f,
+                    Span<const RoundedRectEffect>(&fill, 1), fill_paint_order_id) :
+                    draw_rounded_rect_effects(context, element,
+                        RectF(1.0f, 1.0f, -2.0f, -2.0f), Float4U(), max(radius - 1.0f, 0.0f),
+                        Span<const RoundedRectEffect>(&fill, 1), fill_paint_order_id);
+                if(failed(fill_result))
                 {
-                    return result.errcode();
+                    return fill_result.errcode();
                 }
                 return fill_paint_order_id;
             }
@@ -176,6 +370,9 @@ namespace Luna
             context->set_interactable(root, interactable);
             Internal::set_panel_draw_config(context, root, "popup",
                 Float4U(0.08f, 0.10f, 0.13f, 0.96f));
+            auto* draw_data = (Internal::PopupPanelDrawData*)context->get_draw_config(root).userdata;
+            draw_data->show_arrow = desc.show_arrow;
+            draw_data->arrow_target_rect = desc.arrow_target_rect;
             Ref<Internal::PopupState> state = Internal::popup_state(context, id, true);
             state->flags = desc.flags;
             Ref<Internal::FrameState> frame = Internal::frame_state(context);
@@ -202,6 +399,12 @@ namespace Luna
             lutry
             {
                 luexp(context->apply_layout(popup, rect));
+                GUI::DrawConfig draw = context->get_draw_config(popup);
+                if(draw.callback == Internal::draw_panel && draw.userdata)
+                {
+                    auto* draw_data = (Internal::PopupPanelDrawData*)draw.userdata;
+                    Internal::configure_popover(context, popup, *draw_data);
+                }
                 Ref<Internal::PopupState> state = Internal::popup_state(context, scope.popup_id, true);
                 Internal::PopupAction* action = Internal::allocate_frame<Internal::PopupAction>(context);
                 action->id = scope.popup_id;

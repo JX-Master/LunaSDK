@@ -1655,6 +1655,8 @@ namespace Luna
                     "Popup and tooltip", "Independent GUI layers with captured backdrop blur");
                 handles.popup_button = icon_button(context, state, id(context, "overlay.popup.open"),
                     EditorGUI::IconName::squares_four, "Open Popup", fill_width(48.0f));
+                EditorGUI::checkbox(context, id(context, "overlay.popup.popover"), "Popover arrow",
+                    &state.popup_show_arrow, fill_width(28.0f));
                 GUI::ElementHandle tooltip_button = icon_button(context, state, id(context, "overlay.tooltip"),
                     EditorGUI::IconName::info, "Hover for tooltip", fill_width(48.0f));
                 EditorGUI::set_item_tooltip(context, id(context, "overlay.tooltip.layer"), tooltip_button,
@@ -1686,6 +1688,14 @@ namespace Luna
 
                 EditorGUI::PopupDesc popup_desc;
                 popup_desc.position = Float2U(735.0f, 330.0f);
+                popup_desc.show_arrow = state.popup_show_arrow;
+                popup_desc.arrow_target_rect = state.popup_arrow_target_rect;
+                if(state.popup_show_arrow)
+                {
+                    popup_desc.position = Float2U(state.popup_arrow_target_rect.offset_x +
+                        state.popup_arrow_target_rect.width * 0.5f - 130.0f,
+                        state.popup_arrow_target_rect.offset_y + state.popup_arrow_target_rect.height + 14.0f);
+                }
                 GUI::ElementHandle popup;
                 if(EditorGUI::begin_popup(context, id(context, "overlay.popup.layer"), popup_desc, &popup))
                 {
@@ -2191,6 +2201,14 @@ namespace Luna
                 {
                     state.selected_asset = i;
                 }
+            }
+            if(EditorGUI::is_item_valid(context, handles.popup_button))
+            {
+                const GUI::Element* source = context->get_element(handles.popup_button.index);
+                state.popup_arrow_target_rect = source->layout_result.rect;
+                const Float2U& position = context->get_layers()[source->layer].screen_position;
+                state.popup_arrow_target_rect.offset_x += position.x;
+                state.popup_arrow_target_rect.offset_y += position.y;
             }
             if(EditorGUI::is_item_valid(context, handles.popup_button) &&
                 EditorGUI::is_item_clicked(context, handles.popup_button))

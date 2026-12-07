@@ -61,6 +61,8 @@ namespace Luna
             ellipse = 4,
             //! Capsule primitive between two points.
             capsule = 5,
+            //! Triangle primitive with three non-collinear vertices in either winding order.
+            triangle = 6,
             //! Prefix union operation with two child expressions.
             union_op = 16,
             //! Prefix intersection operation with two child expressions.
@@ -225,6 +227,15 @@ namespace Luna
             //! Validated color program stored by the current context.
             SDFColorProgram color;
         };
+
+        //! Appends one triangle primitive to an SDF shape program.
+        //! @param[in,out] floats Destination shape floats.
+        //! @param[in] point0 First vertex in local logical coordinates.
+        //! @param[in] point1 Second vertex in local logical coordinates.
+        //! @param[in] point2 Third vertex in local logical coordinates.
+        //! @remark Validation rejects non-finite coordinates and collinear or coincident vertices.
+        LUNA_GUI_API void sdf_shape_add_triangle(Vector<f32>& floats, const Float2U& point0,
+            const Float2U& point1, const Float2U& point2);
 
         //! Appends one prefix boolean operation to an SDF shape program.
         //! @param[in,out] floats Destination shape floats.

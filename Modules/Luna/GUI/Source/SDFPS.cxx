@@ -123,6 +123,30 @@ float capsule_distance(float2 sample_position, uint offset)
     return sqrt(dot(difference, difference)) - radius;
 }
 
+float triangle_distance(float2 sample_position, uint offset)
+{
+    float2 vertices[3];
+    vertices[0] = float2{g_set0.shape_floats[offset], g_set0.shape_floats[offset + 1]};
+    vertices[1] = float2{g_set0.shape_floats[offset + 2], g_set0.shape_floats[offset + 3]};
+    vertices[2] = float2{g_set0.shape_floats[offset + 4], g_set0.shape_floats[offset + 5]};
+    float squared_distance = 3.402823466e+38f;
+    float min_cross = 3.402823466e+38f;
+    float max_cross = -3.402823466e+38f;
+    for(uint i = 0; i < 3; ++i)
+    {
+        float2 edge = vertices[(i + 1) % 3] - vertices[i];
+        float2 delta = sample_position - vertices[i];
+        float amount = saturate(dot(delta, edge) / dot(edge, edge));
+        float2 nearest = delta - edge * amount;
+        squared_distance = min(squared_distance, dot(nearest, nearest));
+        float cross_value = edge.x * delta.y - edge.y * delta.x;
+        min_cross = min(min_cross, cross_value);
+        max_cross = max(max_cross, cross_value);
+    }
+    float distance = sqrt(squared_distance);
+    return (min_cross >= 0.0f || max_cross <= 0.0f) ? -distance : distance;
+}
+
 uint shape_instruction_length(uint opcode)
 {
     if(opcode == 1) return 5;
@@ -130,6 +154,7 @@ uint shape_instruction_length(uint opcode)
     if(opcode == 3) return 4;
     if(opcode == 4) return 5;
     if(opcode == 5) return 6;
+    if(opcode == 6) return 7;
     if(opcode >= 16 && opcode <= 19) return 1;
     return 0;
 }
@@ -166,13 +191,17 @@ ShapeResult evaluate_primitive(float2 sample_position, uint offset, uint opcode)
     {
         return make_shape_result(capsule_distance(sample_position, offset + 1), true);
     }
+    if(opcode == 6)
+    {
+        return make_shape_result(triangle_distance(sample_position, offset + 1), true);
+    }
     return make_shape_result(0.0f, false);
 }
 
 ShapeResult evaluate_shape(float2 sample_position, uint first_float)
 {
     uint first_opcode = (uint)g_set0.shape_floats[first_float];
-    if(first_opcode >= 1 && first_opcode <= 5)
+    if(first_opcode >= 1 && first_opcode <= 6)
     {
         return evaluate_primitive(sample_position, first_float, first_opcode);
     }
@@ -192,7 +221,7 @@ ShapeResult evaluate_shape(float2 sample_position, uint first_float)
         offsets[instruction_count] = cursor;
         instruction_count += 1;
         cursor += instruction_length;
-        if(opcode >= 1 && opcode <= 5)
+        if(opcode >= 1 && opcode <= 6)
         {
             pending_expressions -= 1;
         }
@@ -214,7 +243,7 @@ ShapeResult evaluate_shape(float2 sample_position, uint first_float)
         uint offset = offsets[instruction_index];
         uint opcode = (uint)g_set0.shape_floats[offset];
         float distance_value = 0.0f;
-        if(opcode >= 1 && opcode <= 5)
+        if(opcode >= 1 && opcode <= 6)
         {
             ShapeResult primitive = evaluate_primitive(sample_position, offset, opcode);
             if(!primitive.valid)

@@ -51,6 +51,8 @@ namespace Luna
             bool triplanar = true;
             bool disclosure_open = true;
             bool menu_grid = true;
+            bool popup_show_arrow = false;
+            RectF popup_arrow_target_rect = RectF(800.0f, 290.0f, 100.0f, 24.0f);
             bool workspace_layout_initialized = false;
             bool pinned_inspector_open = true;
             f32 roughness = 0.36f;

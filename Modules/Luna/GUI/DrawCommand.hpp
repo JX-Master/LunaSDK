@@ -221,7 +221,10 @@ namespace Luna
             Float2U max_texcoord = Float2U(1.0f, 1.0f);
             //! Whether image and shape commands should use nearest-neighbor texture sampling.
             bool nearest_sampler = false;
-            //! Shape payload used by shape commands.
+            //! Shape payload used by shape commands, or an optional mask for backdrop blur commands.
+            //! For backdrop blur, a non-null buffer selects this shape instead of the rounded rectangle.
+            //! The mask uses the same bounds and destination mapping as a shape command. Its buffer must
+            //! remain alive until rendering finishes. Texture and sampler fields are ignored for this mask.
             ShapeDesc shape;
             //! Shadow payload used by shadow commands. @ref rect, @ref radius and @ref color describe the source
             //! rounded rectangle and shadow color.
