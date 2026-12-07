@@ -12,6 +12,10 @@ internal static class Program
     {
         var tests = new (string Name, Action Body)[]
         {
+            ("target discovery does not scan subdirectories by default", RootOnlyTargetDiscovery),
+            ("explicit target directories preserve project boundaries", ExplicitTargetDirectories),
+            ("target directory edits invalidate the compiled rules cache", TargetDirectoryCacheInvalidation),
+            ("target directories must exist inside their project", TargetDirectoryValidation),
             ("imports isolate configuration and qualify dependencies", ImportIsolation),
             ("duplicate imports are rejected with chains", DuplicateImport),
             ("project configuration freezes before ConfigureProject", FrozenConfiguration),
@@ -264,6 +268,112 @@ internal static class Program
         True(compiles.Length > 0 && compiles.All(node => node.Dependencies.Contains(merge.Id)), "C++ compilation waits for merged metadata");
         var generatedFileNodes = merge.Outputs.Select(id => graph.Nodes.Single(node => node.Id == id));
         True(generatedFileNodes.All(node => node.Command is null), "shared outputs have a single merge owner");
+    }
+
+    private static void RootOnlyTargetDiscovery()
+    {
+        using var scope = new TestScope();
+        var root = SimpleProject(scope, "RootOnly", "RootOnly", "App");
+        Write(root, "Modules/Unused.Target.cs", "This file must not be compiled.");
+        Write(root, "Docs/Example.Target.cs", "This documentation sample must not be compiled.");
+        Write(root, "Tools/Templates/Example.Project.cs", "This project sample must not be compiled.");
+
+        var session = CreateSession(root);
+        SequenceEqual(new[] { "RootOnly.App" }, session.Targets.Select(target => target.QualifiedName),
+            "only root-level targets are discovered without explicit directories");
+    }
+
+    private static void ExplicitTargetDirectories()
+    {
+        using var scope = new TestScope();
+        var root = scope.Project("Host");
+        Write(root, "Host.Project.cs", """
+            using LunaBuild.Core;
+            public sealed class HostRules : ProjectRules
+            {
+                public HostRules() : base("Host")
+                {
+                    TargetDirectories("Source", "Source/Nested", "Source", "Tools/Compiler", "Source/Imported/Hidden");
+                }
+                protected override void ConfigureProject(Project project)
+                {
+                    project.ImportProject("Source/Imported");
+                }
+            }
+            """);
+        Write(root, "App.Target.cs", HeaderOnlyTarget("App", "Core", "Compiler", "Imported.Foreign"));
+        Write(root, "Source/Nested/Core.Target.cs", HeaderOnlyTarget("Core"));
+        Write(root, "Tools/Compiler/Compiler.Target.cs", HeaderOnlyTarget("Compiler"));
+        Write(root, "Docs/Example.Target.cs", "This documentation sample must not be compiled.");
+        Write(root, "Tools/Templates/Example.Target.cs", "This template must not be compiled.");
+        Write(root, "Source/Imported/Imported.Project.cs", """
+            using LunaBuild.Core;
+            public sealed class ImportedRules : ProjectRules
+            {
+                public ImportedRules() : base("Imported")
+                {
+                    TargetDirectories("Hidden");
+                }
+            }
+            """);
+        Write(root, "Source/Imported/Hidden/Foreign.Target.cs", HeaderOnlyTarget("Foreign"));
+
+        var session = CreateSession(root);
+        SequenceEqual(new[] { "Host.App", "Host.Compiler", "Host.Core", "Imported.Foreign" },
+            session.Targets.Select(target => target.QualifiedName),
+            "listed directories recurse once and imported targets retain their owner");
+    }
+
+    private static void TargetDirectoryCacheInvalidation()
+    {
+        using var scope = new TestScope();
+        var root = scope.Project("Host");
+        Write(root, "Before/Rule.Target.cs", HeaderOnlyTarget("Before"));
+        Write(root, "After/Rule.Target.cs", HeaderOnlyTarget("After"));
+        foreach(var directory in new[] { "Before", "After" })
+        {
+            Write(root, "Host.Project.cs", $$"""
+                using LunaBuild.Core;
+                public sealed class HostRules : ProjectRules
+                {
+                    public HostRules() : base("Host")
+                    {
+                        TargetDirectories("{{directory}}");
+                    }
+                }
+                """);
+            var session = CreateSession(root);
+            SequenceEqual(new[] { "Host." + directory }, session.Targets.Select(target => target.QualifiedName),
+                "editing the directory list replaces discovered targets");
+        }
+    }
+
+    private static void TargetDirectoryValidation()
+    {
+        using var scope = new TestScope();
+        var root = scope.Project("Host");
+        scope.Project("Outside");
+        foreach(var directory in new[] { "Missing", "../Outside" })
+        {
+            Write(root, "Host.Project.cs", $$"""
+                using LunaBuild.Core;
+                public sealed class HostRules : ProjectRules
+                {
+                    public HostRules() : base("Host")
+                    {
+                        TargetDirectories("{{directory}}");
+                    }
+                }
+                """);
+            if(directory == "Missing")
+            {
+                Throws<DirectoryNotFoundException>(() => CreateSession(root), "Missing", "missing target directory");
+            }
+            else
+            {
+                Throws<InvalidOperationException>(() => CreateSession(root), "inside the project root", "outside target directory");
+            }
+        }
     }
 
     private static void ImportIsolation()

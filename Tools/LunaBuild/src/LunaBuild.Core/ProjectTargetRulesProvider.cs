@@ -10,15 +10,8 @@ namespace LunaBuild.Core;
 public sealed class ProjectTargetRulesProvider : ITargetRulesProvider
 {
     private Assembly? _assembly;
+    private Assembly? _projectAssembly;
     private string? _assemblyWorkspaceRoot;
-    private AssemblyLoadContext? _loadContext;
-
-    private static readonly string[] ExcludedTopLevelDirectories =
-    {
-        ".git",
-        "build",
-        "Tools/LunaBuild",
-    };
 
     public IReadOnlyList<TargetRules> GetTargetRules(BuildWorkspace workspace)
     {
@@ -36,7 +29,7 @@ public sealed class ProjectTargetRulesProvider : ITargetRulesProvider
 
     public IReadOnlyList<ProjectRules> GetProjectRules(BuildWorkspace workspace)
     {
-        var assembly = LoadRulesAssembly(workspace);
+        var assembly = LoadRulesAssembly(workspace, projectOnly: true);
         if(assembly is null)
         {
             return Array.Empty<ProjectRules>();
@@ -48,56 +41,83 @@ public sealed class ProjectTargetRulesProvider : ITargetRulesProvider
             .ToArray();
     }
 
-    private Assembly? LoadRulesAssembly(BuildWorkspace workspace)
+    private Assembly? LoadRulesAssembly(BuildWorkspace workspace, bool projectOnly = false)
     {
-        if(_assembly is not null && string.Equals(_assemblyWorkspaceRoot, workspace.RootDirectory, StringComparison.OrdinalIgnoreCase))
+        if(!string.Equals(_assemblyWorkspaceRoot, workspace.RootDirectory, StringComparison.OrdinalIgnoreCase))
         {
-            return _assembly;
+            _assembly = null;
+            _projectAssembly = null;
+            _assemblyWorkspaceRoot = workspace.RootDirectory;
+        }
+        var assembly = projectOnly ? _projectAssembly : _assembly;
+        if(assembly is not null)
+        {
+            return assembly;
         }
 
-        var ruleFiles = DiscoverRuleFiles(workspace).ToArray();
+        var ruleFiles = projectOnly
+            ? Directory.EnumerateFiles(workspace.RootDirectory, "*.Project.cs", SearchOption.TopDirectoryOnly)
+                .Order(StringComparer.OrdinalIgnoreCase).ToArray()
+            : DiscoverRuleFiles(workspace, GetProjectRules(workspace)
+                .SelectMany(rules => rules.TargetRuleDirectories)).ToArray();
         if(ruleFiles.Length == 0)
         {
             return null;
         }
 
-        var assemblyPath = CompileRulesAssembly(workspace, ruleFiles);
-        _loadContext = new ProjectRulesLoadContext();
-        _assembly = _loadContext.LoadFromAssemblyPath(assemblyPath);
-        _assemblyWorkspaceRoot = workspace.RootDirectory;
-        return _assembly;
+        var assemblyPath = CompileRulesAssembly(workspace, ruleFiles, projectOnly);
+        assembly = new ProjectRulesLoadContext().LoadFromAssemblyPath(assemblyPath);
+        if(projectOnly)
+        {
+            _projectAssembly = assembly;
+        }
+        else
+        {
+            _assembly = assembly;
+        }
+        return assembly;
     }
 
-    private static IEnumerable<string> DiscoverRuleFiles(BuildWorkspace workspace)
+    private static IEnumerable<string> DiscoverRuleFiles(BuildWorkspace workspace, IEnumerable<string> targetDirectories)
     {
-        return DiscoverDirectory(workspace.RootDirectory, isProjectRoot: true);
-
-        IEnumerable<string> DiscoverDirectory(string directory, bool isProjectRoot)
+        var files = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        files.UnionWith(Directory.EnumerateFiles(workspace.RootDirectory, "*.Project.cs", SearchOption.TopDirectoryOnly));
+        files.UnionWith(Directory.EnumerateFiles(workspace.RootDirectory, "*.Target.cs", SearchOption.TopDirectoryOnly));
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var directory in targetDirectories.Order(StringComparer.OrdinalIgnoreCase))
         {
-            if(!isProjectRoot && Directory.EnumerateFiles(directory, "*.Project.cs", SearchOption.TopDirectoryOnly).Any())
+            DiscoverDirectory(workspace.ResolveRepositoryPath(directory));
+        }
+        return files;
+
+        void DiscoverDirectory(string directory)
+        {
+            directory = BuildWorkspace.CanonicalizeDirectory(directory);
+            if(!directory.Equals(workspace.RootDirectory, StringComparison.OrdinalIgnoreCase) &&
+                !IsInDirectory(directory, workspace.RootDirectory))
             {
-                yield break;
+                throw new InvalidOperationException($"Target rules directory must be inside the project root: {directory}");
+            }
+            if(!visited.Add(directory))
+            {
+                return;
             }
 
-            foreach(var file in Directory.EnumerateFiles(directory, "*.Target.cs", SearchOption.TopDirectoryOnly)
-                .Concat(Directory.EnumerateFiles(directory, "*.Project.cs", SearchOption.TopDirectoryOnly))
-                .Order(StringComparer.OrdinalIgnoreCase))
+            // An explicitly selected descendant must not bypass a nested project's boundary.
+            for(var ancestor = directory;
+                !ancestor.Equals(workspace.RootDirectory, StringComparison.OrdinalIgnoreCase);
+                ancestor = Path.GetDirectoryName(ancestor)!)
             {
-                yield return file;
+                if(Directory.EnumerateFiles(ancestor, "*.Project.cs", SearchOption.TopDirectoryOnly).Any())
+                {
+                    return;
+                }
             }
 
+            files.UnionWith(Directory.EnumerateFiles(directory, "*.Target.cs", SearchOption.TopDirectoryOnly));
             foreach(var child in Directory.EnumerateDirectories(directory).Order(StringComparer.OrdinalIgnoreCase))
             {
-                var relative = workspace.ToRepositoryRelativePath(child);
-                if(ExcludedTopLevelDirectories.Any(excluded =>
-                    relative.Equals(excluded, StringComparison.OrdinalIgnoreCase) || IsInDirectory(relative, excluded)))
-                {
-                    continue;
-                }
-                foreach(var file in DiscoverDirectory(child, isProjectRoot: false))
-                {
-                    yield return file;
-                }
+                DiscoverDirectory(child);
             }
         }
     }
@@ -133,9 +153,13 @@ public sealed class ProjectTargetRulesProvider : ITargetRulesProvider
         }
     }
 
-    private static string CompileRulesAssembly(BuildWorkspace workspace, IReadOnlyList<string> ruleFiles)
+    private static string CompileRulesAssembly(BuildWorkspace workspace, IReadOnlyList<string> ruleFiles, bool projectOnly)
     {
         var projectDirectory = Path.Combine(workspace.BuildDirectory, "Rules");
+        if(projectOnly)
+        {
+            projectDirectory = Path.Combine(projectDirectory, "Project");
+        }
         Directory.CreateDirectory(projectDirectory);
         using var compileLock = AcquireLock(Path.Combine(projectDirectory, "compile.lock"));
 
@@ -204,7 +228,11 @@ public sealed class ProjectTargetRulesProvider : ITargetRulesProvider
                         .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                         .Select(path => new XElement("Compile", new XAttribute("Include", path))))));
 
-        document.Save(projectPath);
+        var content = document.ToString();
+        if(!File.Exists(projectPath) || File.ReadAllText(projectPath) != content)
+        {
+            File.WriteAllText(projectPath, content);
+        }
     }
 
     private static string StableHash(string value)

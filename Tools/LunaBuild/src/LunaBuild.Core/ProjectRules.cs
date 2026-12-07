@@ -2,6 +2,7 @@ namespace LunaBuild.Core;
 
 public abstract class ProjectRules
 {
+    private readonly List<string> _targetDirectories = new();
     private readonly List<BuildPropertyDefinition> _properties = new();
     private readonly List<string> _globalDefines = new();
     private readonly List<string> _globalUndefines = new();
@@ -18,9 +19,31 @@ public abstract class ProjectRules
 
     public string Name { get; }
 
+    internal IReadOnlyList<string> TargetRuleDirectories => _targetDirectories;
+
     protected BuildWorkspace Workspace => _currentWorkspace ?? throw new InvalidOperationException("ProjectRules workspace is only available during ConfigureProperties/Configure.");
 
     protected BuildOptions Options => _currentOptions ?? throw new InvalidOperationException("ProjectRules options are only available during Configure.");
+
+    /// <summary>
+    /// Adds project-relative directories to scan recursively for target rules.
+    /// Call this from the project rules constructor. Root-level rule files are always loaded.
+    /// </summary>
+    protected void TargetDirectories(params string[] directories)
+    {
+        if(_currentWorkspace is not null)
+        {
+            throw new InvalidOperationException("TargetDirectories must be called from the project rules constructor.");
+        }
+        foreach(var directory in directories)
+        {
+            if(string.IsNullOrWhiteSpace(directory))
+            {
+                throw new ArgumentException("Target rules directory cannot be empty.", nameof(directories));
+            }
+            _targetDirectories.Add(directory);
+        }
+    }
 
     protected void BooleanProperty(string name, bool defaultValue = false, string description = "", params string[] commandLineNames)
     {

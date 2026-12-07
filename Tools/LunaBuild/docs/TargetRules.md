@@ -2,10 +2,43 @@
 
 `*.Target.cs` files describe LunaBuild targets for a project. `*.Project.cs`
 files may describe project-level build properties and defaults. LunaBuild Core
-is project-agnostic: it scans the repository for rules files, compiles those
-files into a project-local rules assembly, and loads concrete `TargetRules` and
-`ProjectRules` types in an isolated load context. Each project root must have
-exactly one concrete, root-level `ProjectRules` type.
+is project-agnostic: it loads root-level rules files and scans only explicitly
+declared target directories. Each project root must have exactly one concrete,
+root-level `ProjectRules` type.
+
+## Target Discovery
+
+Declare directories to scan recursively in the project rules constructor:
+
+```csharp
+using LunaBuild.Core;
+
+public sealed class ExampleProjectRules : ProjectRules
+{
+    public ExampleProjectRules() : base("Example")
+    {
+        TargetDirectories("Source", "Tests", "Tools/Compiler");
+    }
+}
+```
+
+Root-level `*.Project.cs` and `*.Target.cs` files are always loaded. No
+subdirectory is scanned by default. Each declared directory must exist inside
+the project root; its `*.Target.cs` files are collected recursively. Repeated
+or overlapping directories do not duplicate rules. A nested directory with its
+own `*.Project.cs` remains a separate project and must be imported explicitly,
+even if one of its descendants is listed in `TargetDirectories(...)`.
+
+LunaBuild first compiles the root-level `*.Project.cs` files separately to read
+the directory list, then compiles the complete selected rule set. Project rule
+files must therefore be self-contained and must not reference types declared
+in target rule files. Call `TargetDirectories(...)` only in the constructor,
+before configuration methods run. Each compilation uses a project-local rules
+assembly and an isolated load context.
+
+LunaSDK declares `Modules`, `Programs`, `Tests`, `Tools/CPPSL`, and
+`Tools/LunaMetaTool`. Documentation resources and LunaBuild templates remain
+outside its discovery scope.
 
 ## Project Imports
 

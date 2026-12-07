@@ -12,7 +12,9 @@ The build front-end and back-end are separated in C#:
 Target configuration lives in project-local C# `TargetRules` classes. A rule
 file must be named `*.Target.cs` and should live in the target's project
 directory. LunaBuild target rules are the authoritative build definitions.
-LunaBuild scans these project rule files, compiles each project into its own
+LunaBuild loads root-level rule files and recursively scans only the directories
+declared by `TargetDirectories(...)` in the project rules constructor. No
+subdirectory is scanned by default. It compiles each project into its own
 rules assembly under that project's build directory, then loads the resulting
 `TargetRules` types in isolated load contexts.
 `Tools/LunaBuild` should stay project-agnostic.

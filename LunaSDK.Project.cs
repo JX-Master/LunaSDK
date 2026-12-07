@@ -5,6 +5,12 @@ public sealed class LunaSDKProjectRules : ProjectRules
     public LunaSDKProjectRules()
         : base("LunaSDK")
     {
+        TargetDirectories(
+            "Modules",
+            "Programs",
+            "Tests",
+            "Tools/CPPSL",
+            "Tools/LunaMetaTool");
     }
 
     protected override void ConfigureProperties(BuildWorkspace workspace)
