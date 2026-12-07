@@ -14,12 +14,11 @@
 #include <Luna/Runtime/Hash.hpp>
 #include <Luna/Runtime/HashMap.hpp>
 #include <Luna/Runtime/Time.hpp>
+#include <Luna/Runtime/StackAllocator.hpp>
 #include <Luna/RHI/RHI.hpp>
 #include <Luna/VG/Shapes.hpp>
 #include <Luna/VG/TextArranger.hpp>
 #include <BackdropBlurCS.hpp>
-#include <SDFVS.hpp>
-#include <SDFPS.hpp>
 #include <algorithm>
 #include <cmath>
 
@@ -29,20 +28,6 @@ namespace Luna
     {
         namespace
         {
-            static_assert(sizeof(SDFInstance) == sizeof(f32) * 10,
-                "SDFInstance must match the instance input layout used by SDFVS.");
-            static_assert(sizeof(SDFState) == sizeof(f32) * 12,
-                "SDFState must match the structured-buffer layout used by SDFVS.");
-
-            constexpr u32 SDF_INSTANCE_COLOR_FLOAT_COUNT_SHIFT = 2;
-            static_assert(SDF_MAX_COLOR_FLOATS <= 0x7FF,
-                "SDF color float count must fit the instance encoding.");
-
-            struct SDFFrameBuffer
-            {
-                Float4x4U surface_to_clip;
-            };
-
             bool color_visible(const Float4U& color)
             {
                 return color.w > 0.0f;
@@ -330,13 +315,12 @@ namespace Luna
             {
                 RenderBatchType type = RenderBatchType::vg;
                 VGBatchKey vg;
-                u32 sdf_page_pair = U32_MAX;
 
                 bool operator==(const PreparedBatchKey& rhs) const
                 {
                     if(type != rhs.type) return false;
                     if(type == RenderBatchType::vg) return vg == rhs.vg;
-                    return sdf_page_pair == rhs.sdf_page_pair;
+                    return true;
                 }
             };
 
@@ -353,8 +337,7 @@ namespace Luna
                             sizeof(key.vg.texture), result);
                         return vg_sampler_desc_hash(key.vg.sampler, result);
                     }
-                    return memhash<usize>(&key.sdf_page_pair,
-                        sizeof(key.sdf_page_pair), result);
+                    return result;
                 }
             };
 
@@ -365,9 +348,7 @@ namespace Luna
                 u32 capture_index = U32_MAX;
                 RectF resolved_rect = RectF(0.0f, 0.0f, 0.0f, 0.0f);
                 ClipState clip;
-                SDFDrawDesc sdf;
-                Float2U sdf_evaluation_origin = Float2U(0.0f);
-                RectF sdf_raster_domain = RectF(0.0f, 0.0f, 0.0f, 0.0f);
+                SDF::DrawDesc sdf;
             };
 
             struct PreparedBatch
@@ -458,54 +439,6 @@ namespace Luna
                     element_rect.offset_y + command.point1.y + element_rect.height * command.rect_layout_scale.w);
             }
 
-            u32 append_program_floats(Vector<f32>& destination, Span<const f32> floats)
-            {
-                u32 page_offset = (u32)(destination.size() % SDF_PROGRAM_PAGE_FLOATS);
-                if(page_offset && page_offset + floats.size() > SDF_PROGRAM_PAGE_FLOATS)
-                {
-                    destination.resize(destination.size() + SDF_PROGRAM_PAGE_FLOATS - page_offset, 0.0f);
-                }
-                u32 first_float = (u32)destination.size();
-                destination.insert(destination.end(), floats.begin(), floats.end());
-                return first_float;
-            }
-
-            bool append_shape_program(Vector<f32>& destination, Span<const f32> floats,
-                SDFShapeProgram& program)
-            {
-                RV validation = validate_sdf_shape_program(floats, &program);
-                if(failed(validation)) return false;
-                program.floats.first_float = append_program_floats(destination, floats);
-                return true;
-            }
-
-            bool append_color_program(Vector<f32>& destination, Span<const f32> floats,
-                SDFColorProgram& program)
-            {
-                RV validation = validate_sdf_color_program(floats, &program);
-                if(failed(validation)) return false;
-                program.floats.first_float = append_program_floats(destination, floats);
-                return true;
-            }
-
-            template <typename _Program>
-            bool resolve_context_program(Span<const f32> all_floats, const SDFBufferRange& range,
-                _Program& output, RV(*validator)(Span<const f32>, _Program*))
-            {
-                if(!range.num_floats || range.first_float > all_floats.size() ||
-                    range.num_floats > all_floats.size() - range.first_float ||
-                    range.first_float / SDF_PROGRAM_PAGE_FLOATS !=
-                    (range.first_float + range.num_floats - 1) / SDF_PROGRAM_PAGE_FLOATS)
-                {
-                    return false;
-                }
-                Span<const f32> program_floats(all_floats.data() + range.first_float, range.num_floats);
-                RV validation = validator(program_floats, &output);
-                if(failed(validation)) return false;
-                output.floats = range;
-                return true;
-            }
-
             f64 perf_elapsed_ms(u64 begin, u64 end)
             {
                 return (f64)(end - begin) * 1000.0 / get_ticks_per_second();
@@ -523,17 +456,7 @@ namespace Luna
                 m_shape_renderer = VG::new_fill_shape_renderer();
                 m_font_atlas = VG::new_font_atlas();
 
-                DescriptorSetLayoutBinding bindings[] = {
-                    DescriptorSetLayoutBinding::uniform_buffer_view(0, 1, ShaderVisibilityFlag::all),
-                    DescriptorSetLayoutBinding::read_buffer_view(1, 1, ShaderVisibilityFlag::pixel),
-                    DescriptorSetLayoutBinding::read_buffer_view(2, 1, ShaderVisibilityFlag::pixel),
-                    DescriptorSetLayoutBinding::read_buffer_view(3, 1, ShaderVisibilityFlag::vertex)
-                };
-                luset(m_sdf_descriptor_set_layout,
-                    m_device->new_descriptor_set_layout(DescriptorSetLayoutDesc({bindings, 4})));
-                IDescriptorSetLayout* descriptor_set_layout = m_sdf_descriptor_set_layout;
-                luset(m_sdf_pipeline_layout, m_device->new_pipeline_layout(PipelineLayoutDesc(
-                    {&descriptor_set_layout, 1}, PipelineLayoutFlag::allow_input_assembler_input_layout)));
+                luset(m_sdf_renderer, SDF::new_renderer(m_device));
 
                 luset(m_backdrop_descriptor_set_layout,
                     m_device->new_descriptor_set_layout(DescriptorSetLayoutDesc({
@@ -559,72 +482,6 @@ namespace Luna
                 luset(m_backdrop_pipeline_state,
                     m_device->new_compute_pipeline_state(backdrop_pipeline_desc));
 
-                Float2U vertices[] = {
-                    Float2U(0.0f, 0.0f), Float2U(0.0f, 1.0f),
-                    Float2U(1.0f, 1.0f), Float2U(1.0f, 0.0f)
-                };
-                u16 indices[] = {0, 1, 2, 0, 2, 3};
-                luset(m_sdf_vertex_buffer, m_device->new_buffer(MemoryType::upload,
-                    BufferDesc(BufferUsageFlag::vertex_buffer, sizeof(vertices))));
-                luset(m_sdf_index_buffer, m_device->new_buffer(MemoryType::upload,
-                    BufferDesc(BufferUsageFlag::index_buffer, sizeof(indices))));
-                usize sdf_frame_buffer_size = align_upper(
-                    sizeof(SDFFrameBuffer),
-                    m_device->check_feature(DeviceFeature::uniform_buffer_data_alignment).
-                        uniform_buffer_data_alignment);
-                luset(m_sdf_frame_buffer, m_device->new_buffer(MemoryType::upload,
-                    BufferDesc(BufferUsageFlag::uniform_buffer, sdf_frame_buffer_size)));
-                void* mapped_data = nullptr;
-                luexp(m_sdf_vertex_buffer->map(0, 0, &mapped_data));
-                memcpy(mapped_data, vertices, sizeof(vertices));
-                m_sdf_vertex_buffer->unmap(0, sizeof(vertices));
-                luexp(m_sdf_index_buffer->map(0, 0, &mapped_data));
-                memcpy(mapped_data, indices, sizeof(indices));
-                m_sdf_index_buffer->unmap(0, sizeof(indices));
-            }
-            lucatchret;
-            return ok;
-        }
-
-        RV Renderer::create_sdf_pipeline(RHI::Format render_target_format, RHI::Format depth_stencil_format,
-            const RenderSurfaceDesc& surface)
-        {
-            using namespace RHI;
-            lutry
-            {
-                GraphicsPipelineStateDesc desc;
-                InputBindingDesc input_bindings[] = {
-                    InputBindingDesc(0, sizeof(Float2U), InputRate::per_vertex),
-                    InputBindingDesc(1, sizeof(SDFInstance), InputRate::per_instance)
-                };
-                InputAttributeDesc input_attributes[] = {
-                    InputAttributeDesc(0, 0, 0, Format::rg32_float),
-                    InputAttributeDesc(1, 1, offsetof(SDFInstance, draw_rect), Format::rgba32_float),
-                    InputAttributeDesc(2, 1, offsetof(SDFInstance, evaluation_origin), Format::rg32_float),
-                    InputAttributeDesc(3, 1, offsetof(SDFInstance, program_data), Format::rgba32_uint)
-                };
-                desc.input_layout = InputLayoutDesc({input_bindings, 2}, {input_attributes, 4});
-                desc.pipeline_layout = m_sdf_pipeline_layout;
-                desc.vs = LUNA_CPPSL_GET_SHADER_DATA(SDFVS);
-                desc.ps = LUNA_CPPSL_GET_SHADER_DATA(SDFPS);
-                desc.blend_state = BlendDesc({AttachmentBlendDesc(true,
-                    BlendFactor::one, BlendFactor::one_minus_src_alpha, BlendOp::add,
-                    BlendFactor::one, BlendFactor::one_minus_src_alpha, BlendOp::add,
-                    ColorWriteMask::all)});
-                desc.rasterizer_state = RasterizerDesc(FillMode::solid, surface.cull_mode,
-                    false, false, false, false, false);
-                desc.depth_stencil_state = DepthStencilDesc(surface.depth_test_enable,
-                    surface.depth_write_enable, surface.depth_compare_function);
-                desc.num_color_attachments = 1;
-                desc.color_formats[0] = render_target_format;
-                desc.depth_stencil_format = depth_stencil_format;
-                luset(m_sdf_pipeline_state, m_device->new_graphics_pipeline_state(desc));
-                m_render_target_format = render_target_format;
-                m_depth_stencil_format = depth_stencil_format;
-                m_depth_test_enable = surface.depth_test_enable;
-                m_depth_write_enable = surface.depth_write_enable;
-                m_depth_compare_function = surface.depth_compare_function;
-                m_cull_mode = surface.cull_mode;
             }
             lucatchret;
             return ok;
@@ -867,15 +724,11 @@ namespace Luna
 
                 m_draw_list->reset();
                 m_render_batches.clear();
-                m_sdf_instances.clear();
-                m_sdf_states.clear();
-                m_sdf_page_pairs.clear();
-                m_compiled_sdf_shape_floats.clear();
-                m_compiled_sdf_color_floats.clear();
-                m_compiled_sdf_shape_floats.insert(m_compiled_sdf_shape_floats.end(),
-                    context_shape_floats.begin(), context_shape_floats.end());
-                m_compiled_sdf_color_floats.insert(m_compiled_sdf_color_floats.end(),
-                    context_color_floats.begin(), context_color_floats.end());
+                m_sdf_ranges.clear();
+                StackAllocator sdf_arena;
+                HashMap<u64, SDF::Shape> shape_cache;
+                HashMap<u64, SDF::Paint> paint_cache;
+                ResultCode sdf_error;
                 if(resolved_events.size() > 1)
                 {
                     std::stable_sort(resolved_events.begin(), resolved_events.end(),
@@ -906,86 +759,19 @@ namespace Luna
                     first_pending_vg_call = vg_call_count;
                 };
 
-                auto get_page_pair = [&](u32 shape_page, u32 color_page)
+                Vector<SDF::DrawDesc> pending_sdf_draws;
+                auto flush_pending_sdf = [&]() -> RV
                 {
-                    for(u32 i = 0; i < m_sdf_page_pairs.size(); ++i)
-                    {
-                        if(m_sdf_page_pairs[i].shape_page == shape_page &&
-                            m_sdf_page_pairs[i].color_page == color_page)
-                        {
-                            return i;
-                        }
-                    }
-                    u32 index = (u32)m_sdf_page_pairs.size();
-                    SDFPagePair pair;
-                    pair.shape_page = shape_page;
-                    pair.color_page = color_page;
-                    m_sdf_page_pairs.push_back(move(pair));
-                    return index;
-                };
-
-                auto resolve_sdf_state = [&](const ClipState& clip)
-                {
-                    SDFState state;
-                    state.clip_rect = Float4U(clip.rect.offset_x, clip.rect.offset_y,
-                        clip.rect.width, clip.rect.height);
-                    state.rounded_clip_rect = Float4U(clip.rounded_rect.offset_x,
-                        clip.rounded_rect.offset_y, clip.rounded_rect.width, clip.rounded_rect.height);
-                    state.rounded_clip_radii = clip.rounded_radii;
-                    for(u32 i = 0; i < m_sdf_states.size(); ++i)
-                    {
-                        if(!memcmp(&m_sdf_states[i], &state, sizeof(SDFState))) return i;
-                    }
-                    u32 state_index = (u32)m_sdf_states.size();
-                    m_sdf_states.push_back(state);
-                    return state_index;
-                };
-
-                auto append_sdf_instance = [&](const PreparedDraw& draw)
-                {
-                    const SDFDrawDesc& desc = draw.sdf;
-                    const Float2U& evaluation_origin = draw.sdf_evaluation_origin;
-                    const RectF& raster_domain = draw.sdf_raster_domain;
-                    const ClipState& clip = draw.clip;
-                    const RectF& clip_rect = clip.rect;
-                    if(!desc.shape.floats.valid() || !desc.color.floats.valid()) return false;
-                    u32 local_shape_first = desc.shape.floats.first_float % SDF_PROGRAM_PAGE_FLOATS;
-                    u32 local_color_first = desc.color.floats.first_float % SDF_PROGRAM_PAGE_FLOATS;
-                    if(local_shape_first + desc.shape.floats.num_floats > SDF_PROGRAM_PAGE_FLOATS ||
-                        local_color_first + desc.color.floats.num_floats > SDF_PROGRAM_PAGE_FLOATS)
-                    {
-                        return false;
-                    }
-                    RectF shape_rect(evaluation_origin.x + desc.shape.bounds.offset_x,
-                        evaluation_origin.y + desc.shape.bounds.offset_y,
-                        desc.shape.bounds.width, desc.shape.bounds.height);
-                    RectF draw_rect(0.0f, 0.0f, 0.0f, 0.0f);
-                    if(desc.color.uses_shape_bounds)
-                    {
-                        draw_rect = expand_rect(shape_rect, desc.color.effect_outsets);
-                    }
-                    if(desc.color.uses_raster_domain)
-                    {
-                        RectF domain = rect_visible(raster_domain) ? raster_domain : expand_rect(shape_rect, 1.0f);
-                        draw_rect = union_rect(draw_rect, domain);
-                    }
-                    if(!rect_visible(draw_rect) ||
-                        (has_clip(clip_rect) && !rect_visible(intersect_rect(draw_rect, clip_rect))))
-                    {
-                        return false;
-                    }
-                    SDFInstance instance;
-                    instance.draw_rect = Float4U(draw_rect.offset_x, draw_rect.offset_y,
-                        draw_rect.width, draw_rect.height);
-                    instance.evaluation_origin = evaluation_origin;
-                    u32 clip_flags = has_clip(clip_rect) ? 1u : 0u;
-                    if(has_rounded_clip(clip)) clip_flags |= 2u;
-                    u32 packed_program_data = clip_flags |
-                        (desc.color.floats.num_floats << SDF_INSTANCE_COLOR_FLOAT_COUNT_SHIFT);
-                    instance.program_data = UInt4U(local_shape_first, local_color_first,
-                        packed_program_data, resolve_sdf_state(clip));
-                    m_sdf_instances.push_back(instance);
-                    return true;
+                    if(pending_sdf_draws.empty()) return ok;
+                    flush_pending_vg();
+                    m_draw_list->draw_call_barrier();
+                    auto range = m_sdf_renderer->draw(pending_sdf_draws.cspan(), m_surface_to_clip);
+                    if(failed(range)) return range.errcode();
+                    u32 index = (u32)m_sdf_ranges.size();
+                    m_sdf_ranges.push_back(range.get());
+                    m_render_batches.push_back({RenderBatchType::sdf, 0, 0, index});
+                    pending_sdf_draws.clear();
+                    return ok;
                 };
 
                 auto make_vg_key = [&](VG::IShapeBuffer* shape_buffer,
@@ -999,22 +785,49 @@ namespace Luna
                     return key;
                 };
 
+                auto copy_shape = [&](Span<const f32> data) -> SDF::Shape
+                {
+                    f32* storage = (f32*)sdf_arena.allocate(data.size_bytes(), alignof(f32));
+                    memcpy(storage, data.data(), data.size_bytes());
+                    auto validated = SDF::validate_shape({storage, data.size()});
+                    if(failed(validated)) { sdf_error = validated.errcode(); return {}; }
+                    return validated.get();
+                };
+                auto copy_paint = [&](Span<const f32> data) -> SDF::Paint
+                {
+                    f32* storage = (f32*)sdf_arena.allocate(data.size_bytes(), alignof(f32));
+                    memcpy(storage, data.data(), data.size_bytes());
+                    auto validated = SDF::validate_paint({storage, data.size()});
+                    if(failed(validated)) { sdf_error = validated.errcode(); return {}; }
+                    return validated.get();
+                };
                 auto append_prepared_sdf = [&](Vector<PreparedDraw>& draws,
-                    u32 command_index, const SDFDrawDesc& desc,
+                    u32 command_index, const SDF::Shape& shape, const SDF::Paint& paint,
                     const Float2U& evaluation_origin, const RectF& raster_domain,
                     const ClipState& clip)
                 {
-                    if(!desc.shape.floats.valid() || !desc.color.floats.valid()) return;
-                    u32 shape_page = desc.shape.floats.first_float / SDF_PROGRAM_PAGE_FLOATS;
-                    u32 color_page = desc.color.floats.first_float / SDF_PROGRAM_PAGE_FLOATS;
+                    if(shape.data.empty() || paint.data.empty()) return;
                     PreparedDraw draw;
                     draw.key.type = RenderBatchType::sdf;
-                    draw.key.sdf_page_pair = get_page_pair(shape_page, color_page);
                     draw.command_index = command_index;
-                    draw.clip = clip;
-                    draw.sdf = desc;
-                    draw.sdf_evaluation_origin = evaluation_origin;
-                    draw.sdf_raster_domain = raster_domain;
+                    draw.sdf.shape = shape;
+                    draw.sdf.paint = paint;
+                    draw.sdf.origin = evaluation_origin;
+                    draw.sdf.clip.rect_enabled = has_clip(clip.rect);
+                    draw.sdf.clip.rect = clip.rect;
+                    draw.sdf.clip.rounded_rect_enabled = has_rounded_clip(clip);
+                    draw.sdf.clip.rounded_rect = clip.rounded_rect;
+                    draw.sdf.clip.rounded_radii = clip.rounded_radii;
+                    if(paint.info.uses_raster_domain)
+                    {
+                        RectF shape_rect(evaluation_origin.x + shape.info.bounds.offset_x,
+                            evaluation_origin.y + shape.info.bounds.offset_y, shape.info.bounds.width, shape.info.bounds.height);
+                        RectF domain = rect_visible(raster_domain) ? raster_domain : expand_rect(shape_rect, 1.0f);
+                        if(paint.info.uses_shape_bounds) domain = union_rect(domain, expand_rect(shape_rect, paint.info.effect_outsets));
+                        domain.offset_x -= evaluation_origin.x;
+                        domain.offset_y -= evaluation_origin.y;
+                        draw.sdf.domain = {SDF::RasterDomainMode::explicit_rect, domain};
+                    }
                     draws.push_back(draw);
                 };
 
@@ -1083,9 +896,7 @@ namespace Luna
                             sdf_shape_add_rectangle(shape_floats,
                                 RectF(0.0f, 0.0f, screen_rect.width, screen_rect.height));
                         }
-                        SDFDrawDesc desc;
-                        if(!append_shape_program(m_compiled_sdf_shape_floats,
-                            shape_floats.cspan(), desc.shape)) return;
+                        const SDF::Shape shape = copy_shape(shape_floats.cspan());
                         Vector<f32> color_floats;
                         if(command.type == DrawCommandType::gradient_rect)
                         {
@@ -1111,14 +922,13 @@ namespace Luna
                         {
                             sdf_color_add_solid(color_floats, command.color);
                         }
-                        if(!append_color_program(m_compiled_sdf_color_floats,
-                            color_floats.cspan(), desc.color)) return;
+                        const SDF::Paint paint = copy_paint(color_floats.cspan());
                         const ClipState& sdf_clip =
                             command.type == DrawCommandType::rounded_rect_stroke ||
                             (command.type == DrawCommandType::shadow &&
                                 command.shadow.mode == ShadowMode::outer) ?
                             event.overflow_clip : event.clip;
-                        append_prepared_sdf(draws, event.command_index, desc,
+                        append_prepared_sdf(draws, event.command_index, shape, paint,
                             Float2U(screen_rect.offset_x, screen_rect.offset_y),
                             screen_rect, sdf_clip);
                         return;
@@ -1126,20 +936,39 @@ namespace Luna
 
                     if(command.type == DrawCommandType::sdf)
                     {
-                        SDFDrawDesc desc = command.sdf;
-                        if(!resolve_context_program(context_shape_floats,
-                            command.sdf.shape.floats, desc.shape,
-                            validate_sdf_shape_program) ||
-                            !resolve_context_program(context_color_floats,
-                            command.sdf.color.floats, desc.color,
-                            validate_sdf_color_program))
+                        const SDFDrawDesc& desc = command.sdf;
+                        const auto& shape_range = desc.shape.floats;
+                        const auto& paint_range = desc.color.floats;
+                        if(!shape_range.num_floats || shape_range.first_float > context_shape_floats.size() ||
+                            shape_range.num_floats > context_shape_floats.size() - shape_range.first_float ||
+                            !paint_range.num_floats || paint_range.first_float > context_color_floats.size() ||
+                            paint_range.num_floats > context_color_floats.size() - paint_range.first_float) return;
+                        u64 shape_key = ((u64)shape_range.first_float << 32) | shape_range.num_floats;
+                        auto shape_entry = shape_cache.find(shape_key);
+                        if(shape_entry == shape_cache.end())
                         {
-                            return;
+                            SDF::Shape view;
+                            view.data = {context_shape_floats.data() + shape_range.first_float, shape_range.num_floats};
+                            view.info = desc.shape;
+                            view.info.floats.first_float = 0;
+                            shape_entry = shape_cache.insert(make_pair(shape_key, view)).first;
                         }
+                        u64 paint_key = ((u64)paint_range.first_float << 32) | paint_range.num_floats;
+                        auto paint_entry = paint_cache.find(paint_key);
+                        if(paint_entry == paint_cache.end())
+                        {
+                            SDF::Paint view;
+                            view.data = {context_color_floats.data() + paint_range.first_float, paint_range.num_floats};
+                            view.info = desc.color;
+                            view.info.floats.first_float = 0;
+                            paint_entry = paint_cache.insert(make_pair(paint_key, view)).first;
+                        }
+                        const SDF::Shape& shape = shape_entry->second;
+                        const SDF::Paint& paint = paint_entry->second;
                         RectF screen_anchor = to_screen_rect(layers, layer_index, resolved_rect);
                         const ClipState& sdf_clip = desc.color.may_paint_outside ?
                             event.overflow_clip : event.clip;
-                        append_prepared_sdf(draws, event.command_index, desc,
+                        append_prepared_sdf(draws, event.command_index, shape, paint,
                             Float2U(screen_anchor.offset_x, screen_anchor.offset_y),
                             screen_anchor, sdf_clip);
                         return;
@@ -1416,6 +1245,7 @@ namespace Luna
                     }
                     if(has_capture_event)
                     {
+                        luexp(flush_pending_sdf());
                         if(event_end - event_begin != 1)
                         {
                             return set_error(E_BAD_DATA,
@@ -1443,6 +1273,7 @@ namespace Luna
                         prepare_draw(resolved_events[event_index], prepared_draws);
                     }
 
+                    if(failed(sdf_error)) return sdf_error;
                     HashMap<PreparedBatchKey, u32, PreparedBatchKeyHash> batch_indices;
                     Vector<PreparedBatch> batches;
                     for(u32 draw_index = 0; draw_index < prepared_draws.size(); ++draw_index)
@@ -1469,6 +1300,7 @@ namespace Luna
                     {
                         if(batch.key.type == RenderBatchType::vg)
                         {
+                            luexp(flush_pending_sdf());
                             for(u32 draw_index : batch.draw_indices)
                             {
                                 emit_vg(prepared_draws[draw_index]);
@@ -1476,35 +1308,12 @@ namespace Luna
                             continue;
                         }
 
-                        u32 first_instance = (u32)m_sdf_instances.size();
                         for(u32 draw_index : batch.draw_indices)
-                        {
-                            append_sdf_instance(prepared_draws[draw_index]);
-                        }
-                        u32 instance_count = (u32)m_sdf_instances.size() - first_instance;
-                        if(instance_count)
-                        {
-                            flush_pending_vg();
-                            m_draw_list->draw_call_barrier();
-                            if(!m_render_batches.empty() &&
-                                m_render_batches.back().type == RenderBatchType::sdf &&
-                                m_render_batches.back().resource_index ==
-                                    batch.key.sdf_page_pair &&
-                                m_render_batches.back().first +
-                                    m_render_batches.back().count == first_instance)
-                            {
-                                m_render_batches.back().count += instance_count;
-                            }
-                            else
-                            {
-                                m_render_batches.push_back({RenderBatchType::sdf,
-                                    first_instance, instance_count,
-                                    batch.key.sdf_page_pair});
-                            }
-                        }
+                            pending_sdf_draws.push_back(prepared_draws[draw_index].sdf);
                     }
                     event_begin = event_end;
                 }
+                luexp(flush_pending_sdf());
                 m_draw_list->set_texture(nullptr);
                 m_draw_list->set_shape_buffer(nullptr);
                 m_draw_list->set_sampler(nullptr);
@@ -1514,26 +1323,18 @@ namespace Luna
                 flush_pending_vg();
                 luexp(m_draw_list->compile());
                 m_counters.vg_draw_call_count = (u32)m_draw_list->get_draw_calls().size();
-                m_counters.sdf_instance_count = (u32)m_sdf_instances.size();
-                m_counters.sdf_state_count = (u32)m_sdf_states.size();
-                m_counters.sdf_shape_float_count = (u32)m_compiled_sdf_shape_floats.size();
-                m_counters.sdf_color_float_count = (u32)m_compiled_sdf_color_floats.size();
-                m_counters.sdf_program_page_count =
-                    (u32)((m_compiled_sdf_shape_floats.size() + SDF_PROGRAM_PAGE_FLOATS - 1) /
-                        SDF_PROGRAM_PAGE_FLOATS) +
-                    (u32)((m_compiled_sdf_color_floats.size() + SDF_PROGRAM_PAGE_FLOATS - 1) /
-                        SDF_PROGRAM_PAGE_FLOATS);
-                m_counters.sdf_page_pair_count = (u32)m_sdf_page_pairs.size();
-                m_counters.sdf_instance_upload_bytes = m_sdf_instances.size() * sizeof(SDFInstance);
-                m_counters.sdf_state_upload_bytes = m_sdf_states.size() * sizeof(SDFState);
-                m_counters.sdf_upload_bytes = m_counters.sdf_instance_upload_bytes +
-                    m_counters.sdf_state_upload_bytes +
-                    (m_compiled_sdf_shape_floats.size() + m_compiled_sdf_color_floats.size()) * sizeof(f32);
-                m_counters.sdf_draw_call_count = 0;
-                for(const RenderBatch& batch : m_render_batches)
-                {
-                    if(batch.type == RenderBatchType::sdf) ++m_counters.sdf_draw_call_count;
-                }
+                luexp(m_sdf_renderer->end());
+                auto sdf_counters = m_sdf_renderer->get_performance_counters();
+                m_counters.sdf_instance_count = sdf_counters.instance_count;
+                m_counters.sdf_state_count = sdf_counters.state_count;
+                m_counters.sdf_shape_float_count = sdf_counters.shape_float_count;
+                m_counters.sdf_color_float_count = sdf_counters.paint_float_count;
+                m_counters.sdf_program_page_count = sdf_counters.program_page_count;
+                m_counters.sdf_page_pair_count = sdf_counters.page_pair_count;
+                m_counters.sdf_instance_upload_bytes = sdf_counters.instance_upload_bytes;
+                m_counters.sdf_state_upload_bytes = sdf_counters.state_upload_bytes;
+                m_counters.sdf_upload_bytes = sdf_counters.upload_bytes;
+                m_counters.sdf_draw_call_count = sdf_counters.draw_call_count;
                 m_counters.backend_switch_count = 0;
                 RenderBatchType previous_backend = RenderBatchType::backdrop_capture;
                 for(const RenderBatch& batch : m_render_batches)
@@ -1885,130 +1686,6 @@ namespace Luna
             return ok;
         }
 
-        RV Renderer::prepare_sdf_resources()
-        {
-            using namespace RHI;
-            if(m_sdf_instances.empty()) return ok;
-            if(m_sdf_states.empty())
-                return set_error(E_BAD_DATA, "SDF instances were compiled without raster states.");
-            lutry
-            {
-                SDFFrameBuffer frame_data;
-                frame_data.surface_to_clip = m_surface_to_clip;
-                void* mapped_data = nullptr;
-                luexp(m_sdf_frame_buffer->map(0, 0, &mapped_data));
-                memcpy(mapped_data, &frame_data, sizeof(frame_data));
-                m_sdf_frame_buffer->unmap(0, sizeof(frame_data));
-
-                if(m_sdf_instance_capacity < m_sdf_instances.size())
-                {
-                    luset(m_sdf_instance_buffer, m_device->new_buffer(MemoryType::upload,
-                        BufferDesc(BufferUsageFlag::vertex_buffer,
-                            sizeof(SDFInstance) * m_sdf_instances.size())));
-                    m_sdf_instance_capacity = m_sdf_instances.size();
-                }
-                usize instance_bytes = sizeof(SDFInstance) * m_sdf_instances.size();
-                luexp(m_sdf_instance_buffer->map(0, 0, &mapped_data));
-                memcpy(mapped_data, m_sdf_instances.data(), instance_bytes);
-                m_sdf_instance_buffer->unmap(0, instance_bytes);
-
-                if(m_sdf_state_capacity < m_sdf_states.size())
-                {
-                    luset(m_sdf_state_buffer, m_device->new_buffer(MemoryType::upload,
-                        BufferDesc(BufferUsageFlag::read_buffer,
-                            sizeof(SDFState) * m_sdf_states.size())));
-                    m_sdf_state_capacity = m_sdf_states.size();
-                }
-                usize state_bytes = sizeof(SDFState) * m_sdf_states.size();
-                luexp(m_sdf_state_buffer->map(0, 0, &mapped_data));
-                memcpy(mapped_data, m_sdf_states.data(), state_bytes);
-                m_sdf_state_buffer->unmap(0, state_bytes);
-
-                auto upload_pages = [&](const Vector<f32>& floats, Vector<SDFProgramPage>& pages) -> RV
-                {
-                    usize num_pages = (floats.size() + SDF_PROGRAM_PAGE_FLOATS - 1) /
-                        SDF_PROGRAM_PAGE_FLOATS;
-                    pages.resize(num_pages);
-                    for(usize page_index = 0; page_index < num_pages; ++page_index)
-                    {
-                        usize first_float = page_index * SDF_PROGRAM_PAGE_FLOATS;
-                        u32 num_floats = (u32)min<usize>(SDF_PROGRAM_PAGE_FLOATS,
-                            floats.size() - first_float);
-                        usize num_bytes = (usize)num_floats * sizeof(f32);
-                        SDFProgramPage& page = pages[page_index];
-                        if(!page.buffer || page.buffer->get_desc().size < num_bytes)
-                        {
-                            auto buffer_result = m_device->new_buffer(MemoryType::upload,
-                                BufferDesc(BufferUsageFlag::read_buffer, num_bytes));
-                            if(failed(buffer_result)) return buffer_result.errcode();
-                            page.buffer = buffer_result.get();
-                        }
-                        page.num_floats = num_floats;
-                        void* page_data = nullptr;
-                        RV map_result = page.buffer->map(0, 0, &page_data);
-                        if(failed(map_result)) return map_result;
-                        memcpy(page_data, floats.data() + first_float, num_bytes);
-                        page.buffer->unmap(0, num_bytes);
-                    }
-                    return ok;
-                };
-                luexp(upload_pages(m_compiled_sdf_shape_floats, m_sdf_shape_pages));
-                luexp(upload_pages(m_compiled_sdf_color_floats, m_sdf_color_pages));
-
-                for(SDFPagePair& pair : m_sdf_page_pairs)
-                {
-                    if(pair.shape_page >= m_sdf_shape_pages.size() ||
-                        pair.color_page >= m_sdf_color_pages.size())
-                    {
-                        return set_error(E_BAD_DATA, "SDF draw references an unavailable program page.");
-                    }
-                    lulet(descriptor_set, m_device->new_descriptor_set(
-                        RHI::DescriptorSetDesc(m_sdf_descriptor_set_layout)));
-                    pair.descriptor_set = descriptor_set;
-                    SDFProgramPage& shape_page = m_sdf_shape_pages[pair.shape_page];
-                    SDFProgramPage& color_page = m_sdf_color_pages[pair.color_page];
-                    luexp(pair.descriptor_set->update_descriptors({
-                        WriteDescriptorSet::uniform_buffer_view(0,
-                            BufferViewDesc::uniform_buffer(m_sdf_frame_buffer, 0,
-                                (u32)m_sdf_frame_buffer->get_desc().size)),
-                        WriteDescriptorSet::read_buffer_view(1,
-                            BufferViewDesc::structured_buffer(shape_page.buffer, 0,
-                                shape_page.num_floats, sizeof(f32))),
-                        WriteDescriptorSet::read_buffer_view(2,
-                            BufferViewDesc::structured_buffer(color_page.buffer, 0,
-                                color_page.num_floats, sizeof(f32))),
-                        WriteDescriptorSet::read_buffer_view(3,
-                            BufferViewDesc::structured_buffer(m_sdf_state_buffer, 0,
-                                (u32)m_sdf_states.size(), sizeof(SDFState)))
-                    }));
-                }
-            }
-            lucatchret;
-            return ok;
-        }
-
-        void Renderer::render_sdf(RHI::ICommandBuffer* cmdbuf, const RenderBatch& batch)
-        {
-            using namespace RHI;
-            if(batch.resource_index >= m_sdf_page_pairs.size() || !batch.count) return;
-            cmdbuf->set_graphics_pipeline_state(m_sdf_pipeline_state);
-            cmdbuf->set_graphics_pipeline_layout(m_sdf_pipeline_layout);
-            cmdbuf->set_viewport(Viewport(0.0f, 0.0f, (f32)m_render_target_width,
-                (f32)m_render_target_height, 0.0f, 1.0f));
-            cmdbuf->set_scissor_rect(RectI(0, 0, m_render_target_width, m_render_target_height));
-            cmdbuf->set_graphics_descriptor_set(0,
-                m_sdf_page_pairs[batch.resource_index].descriptor_set);
-            VertexBufferView vertex_views[] = {
-                VertexBufferView(m_sdf_vertex_buffer, 0, sizeof(Float2U) * 4, sizeof(Float2U)),
-                VertexBufferView(m_sdf_instance_buffer, 0,
-                    sizeof(SDFInstance) * m_sdf_instances.size(), sizeof(SDFInstance))
-            };
-            cmdbuf->set_vertex_buffers(0, {vertex_views, 2});
-            cmdbuf->set_index_buffer(IndexBufferView(m_sdf_index_buffer, 0,
-                sizeof(u16) * 6, Format::r16_uint));
-            cmdbuf->draw_indexed_instanced(6, batch.count, 0, 0, batch.first);
-        }
-
         RV Renderer::render(IContext* context, RHI::ICommandBuffer* cmdbuf,
             const RenderTargetDesc& target, const RenderSurfaceDesc& surface)
         {
@@ -2057,16 +1734,6 @@ namespace Luna
                 return set_error(E_BAD_ARGUMENTS,
                     "GUI attachment final states must be concrete resource states.");
             }
-            if(render_target_desc.format != m_render_target_format ||
-                depth_stencil_format != m_depth_stencil_format ||
-                surface.depth_test_enable != m_depth_test_enable ||
-                surface.depth_write_enable != m_depth_write_enable ||
-                surface.depth_compare_function != m_depth_compare_function ||
-                surface.cull_mode != m_cull_mode)
-            {
-                RV result = create_sdf_pipeline(render_target_desc.format, depth_stencil_format, surface);
-                if(failed(result)) return result;
-            }
             m_render_target_width = render_target_desc.width;
             m_render_target_height = render_target_desc.height;
             const FrameDesc frame_desc = context->get_frame_desc();
@@ -2079,6 +1746,15 @@ namespace Luna
             u64 render_begin = get_ticks();
             lutry
             {
+                SDF::RendererPassDesc sdf_pass;
+                sdf_pass.color_format = render_target_desc.format;
+                sdf_pass.depth_stencil_format = depth_stencil_format;
+                sdf_pass.viewport = Viewport(0.0f, 0.0f, (f32)m_render_target_width, (f32)m_render_target_height, 0.0f, 1.0f);
+                sdf_pass.depth_test_enable = surface.depth_test_enable;
+                sdf_pass.depth_write_enable = surface.depth_write_enable;
+                sdf_pass.depth_compare_function = surface.depth_compare_function;
+                sdf_pass.cull_mode = surface.cull_mode;
+                luexp(m_sdf_renderer->begin(sdf_pass));
                 luexp(compile_draw_commands(context, render_target));
                 if(surface.use_custom_transform &&
                     m_counters.backdrop_capture_count)
@@ -2108,30 +1784,7 @@ namespace Luna
                     m_draw_list->get_state_buffer(),
                     m_draw_list->get_draw_calls(), &vg_surface_to_clip);
                 luexp(m_shape_renderer->end());
-                luexp(prepare_sdf_resources());
-                if(!m_sdf_instances.empty())
-                {
-                    Vector<RHI::BufferBarrier> barriers;
-                    barriers.push_back(RHI::BufferBarrier(m_sdf_vertex_buffer,
-                        RHI::BufferStateFlag::automatic, RHI::BufferStateFlag::vertex_buffer));
-                    barriers.push_back(RHI::BufferBarrier(m_sdf_index_buffer,
-                        RHI::BufferStateFlag::automatic, RHI::BufferStateFlag::index_buffer));
-                    barriers.push_back(RHI::BufferBarrier(m_sdf_instance_buffer,
-                        RHI::BufferStateFlag::automatic, RHI::BufferStateFlag::vertex_buffer));
-                    barriers.push_back(RHI::BufferBarrier(m_sdf_state_buffer,
-                        RHI::BufferStateFlag::automatic, RHI::BufferStateFlag::shader_read_vs));
-                    for(const SDFProgramPage& page : m_sdf_shape_pages)
-                    {
-                        barriers.push_back(RHI::BufferBarrier(page.buffer,
-                            RHI::BufferStateFlag::automatic, RHI::BufferStateFlag::shader_read_ps));
-                    }
-                    for(const SDFProgramPage& page : m_sdf_color_pages)
-                    {
-                        barriers.push_back(RHI::BufferBarrier(page.buffer,
-                            RHI::BufferStateFlag::automatic, RHI::BufferStateFlag::shader_read_ps));
-                    }
-                    cmdbuf->resource_barrier(barriers.cspan(), {});
-                }
+                luexp(m_sdf_renderer->prepare(cmdbuf));
                 m_shape_renderer->prepare(cmdbuf);
                 Vector<RHI::TextureBarrier> attachment_barriers;
                 attachment_barriers.push_back(RHI::TextureBarrier(render_target,
@@ -2180,7 +1833,7 @@ namespace Luna
                     }
                     else
                     {
-                        submit_batch(cmdbuf, batch);
+                        luexp(submit_batch(cmdbuf, batch));
                     }
                 }
                 cmdbuf->end_render_pass();
@@ -2202,18 +1855,19 @@ namespace Luna
             return ok;
         }
 
-        void Renderer::submit_batch(RHI::ICommandBuffer* cmdbuf,
+        RV Renderer::submit_batch(RHI::ICommandBuffer* cmdbuf,
             const RenderBatch& batch)
         {
-            if(!cmdbuf) return;
+            if(!cmdbuf) return E_BAD_ARGUMENTS;
             if(batch.type == RenderBatchType::vg)
             {
                 m_shape_renderer->submit(cmdbuf, batch.first, batch.count);
             }
             else if(batch.type == RenderBatchType::sdf)
             {
-                render_sdf(cmdbuf, batch);
+                return m_sdf_renderer->submit(cmdbuf, m_sdf_ranges[batch.resource_index]);
             }
+            return ok;
         }
 
         void Renderer::record_backdrop_capture(RHI::ICommandBuffer* cmdbuf,

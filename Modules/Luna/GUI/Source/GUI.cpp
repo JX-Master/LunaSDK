@@ -13,6 +13,7 @@
 #include "GUI.meta.generated.hpp"
 #include <Luna/RHI/RHI.hpp>
 #include <Luna/VG/VG.hpp>
+#include <Luna/SDF/SDF.hpp>
 
 namespace Luna
 {
@@ -53,7 +54,7 @@ namespace Luna
             virtual const c8* get_name() override { return "GUI"; }
             virtual RV on_register() override
             {
-                return add_dependency_modules(this, {module_rhi(), module_vg(), module_font()});
+                return add_dependency_modules(this, {module_rhi(), module_vg(), module_font(), SDF::module_sdf()});
             }
             virtual RV on_init() override
             {

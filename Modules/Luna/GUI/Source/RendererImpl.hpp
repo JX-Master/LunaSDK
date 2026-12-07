@@ -10,6 +10,7 @@
 #pragma once
 #include "../Renderer.hpp"
 #include <Luna/RHI/RHI.hpp>
+#include <Luna/SDF/Renderer.hpp>
 #include <Luna/VG/ShapeDrawList.hpp>
 #include <Luna/VG/ShapeRenderer.hpp>
 #include <Luna/VG/FontAtlas.hpp>
@@ -32,33 +33,6 @@ namespace Luna
             u32 first = 0;
             u32 count = 0;
             u32 resource_index = 0;
-        };
-
-        struct SDFInstance
-        {
-            Float4U draw_rect;
-            Float2U evaluation_origin;
-            UInt4U program_data;
-        };
-
-        struct SDFState
-        {
-            Float4U clip_rect;
-            Float4U rounded_clip_rect;
-            Float4U rounded_clip_radii;
-        };
-
-        struct SDFProgramPage
-        {
-            Ref<RHI::IBuffer> buffer;
-            u32 num_floats = 0;
-        };
-
-        struct SDFPagePair
-        {
-            u32 shape_page = 0;
-            u32 color_page = 0;
-            Ref<RHI::IDescriptorSet> descriptor_set;
         };
 
         struct BackdropBlurParams
@@ -135,50 +109,25 @@ namespace Luna
             Ref<VG::IShapeDrawList> m_draw_list;
             Ref<VG::IShapeRenderer> m_shape_renderer;
             Ref<VG::IFontAtlas> m_font_atlas;
-            Ref<RHI::IDescriptorSetLayout> m_sdf_descriptor_set_layout;
-            Ref<RHI::IPipelineLayout> m_sdf_pipeline_layout;
-            Ref<RHI::IPipelineState> m_sdf_pipeline_state;
+            Ref<SDF::IRenderer> m_sdf_renderer;
+            Vector<SDF::RenderRange> m_sdf_ranges;
             Ref<RHI::IDescriptorSetLayout> m_backdrop_descriptor_set_layout;
             Ref<RHI::IPipelineLayout> m_backdrop_pipeline_layout;
             Ref<RHI::IPipelineState> m_backdrop_pipeline_state;
-            Ref<RHI::IBuffer> m_sdf_vertex_buffer;
-            Ref<RHI::IBuffer> m_sdf_index_buffer;
-            Ref<RHI::IBuffer> m_sdf_frame_buffer;
-            Ref<RHI::IBuffer> m_sdf_instance_buffer;
-            Ref<RHI::IBuffer> m_sdf_state_buffer;
             Vector<RenderBatch> m_render_batches;
-            Vector<SDFInstance> m_sdf_instances;
-            Vector<SDFState> m_sdf_states;
-            Vector<f32> m_compiled_sdf_shape_floats;
-            Vector<f32> m_compiled_sdf_color_floats;
-            Vector<SDFProgramPage> m_sdf_shape_pages;
-            Vector<SDFProgramPage> m_sdf_color_pages;
-            Vector<SDFPagePair> m_sdf_page_pairs;
             Vector<BackdropCapture> m_backdrop_captures;
             u32 m_num_backdrop_captures = 0;
             RendererPerformanceCounters m_counters;
-            RHI::Format m_render_target_format = RHI::Format::unknown;
-            RHI::Format m_depth_stencil_format = RHI::Format::unknown;
-            RHI::CompareFunction m_depth_compare_function = RHI::CompareFunction::less_equal;
-            RHI::CullMode m_cull_mode = RHI::CullMode::none;
-            bool m_depth_test_enable = false;
-            bool m_depth_write_enable = false;
             u32 m_render_target_width = 0;
             u32 m_render_target_height = 0;
             f32 m_logical_width = 0.0f;
             f32 m_logical_height = 0.0f;
             Float4x4U m_surface_to_clip = Float4x4::identity();
-            usize m_sdf_instance_capacity = 0;
-            usize m_sdf_state_capacity = 0;
 
             RV init(RHI::IDevice* device);
-            RV create_sdf_pipeline(RHI::Format render_target_format, RHI::Format depth_stencil_format,
-                const RenderSurfaceDesc& surface);
             RV compile_draw_commands(IContext* context, RHI::ITexture* render_target);
             RV prepare_backdrop_capture(BackdropCapture& capture, RHI::ITexture* render_target);
-            RV prepare_sdf_resources();
-            void render_sdf(RHI::ICommandBuffer* cmdbuf, const RenderBatch& batch);
-            void submit_batch(RHI::ICommandBuffer* cmdbuf, const RenderBatch& batch);
+            RV submit_batch(RHI::ICommandBuffer* cmdbuf, const RenderBatch& batch);
             void record_backdrop_capture(RHI::ICommandBuffer* cmdbuf,
                 const BackdropCapture& capture, RHI::ITexture* render_target);
 

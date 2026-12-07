@@ -17,3 +17,4 @@ Tools/CPPSL/global.json
 # .NET / MSBuild outputs
 **/bin/
 **/obj/
+LunaSDK-Docs/.obsidian

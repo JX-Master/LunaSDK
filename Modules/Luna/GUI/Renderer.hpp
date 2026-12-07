@@ -124,7 +124,7 @@ namespace Luna
 
         //! @interface IRenderer
         //! Compiles GUI primitive draw commands and records their RHI rendering work.
-        //! @remark The renderer uses its SDF interpreter for analytic GUI geometry, gradients and shadows. VG remains
+        //! @remark The renderer uses the standalone SDF module for analytic GUI geometry, gradients and shadows. VG remains
         //! the backend for text, images, lines and complex monochrome paths.
         struct [[Luna::interface("{780B8352-8D7E-4401-8C12-77D06818B841}")]] IRenderer : virtual Interface
         {

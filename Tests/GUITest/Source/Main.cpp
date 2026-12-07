@@ -213,7 +213,7 @@ namespace
         {
             luset(app.gui_target, RHI::get_main_device()->new_texture(
                 RHI::MemoryType::local, RHI::TextureDesc::tex2d(
-                    app.swap_chain->get_desc().format,
+                    app.swap_chain ? app.swap_chain->get_desc().format : RHI::Format::bgra8_unorm,
                     RHI::TextureUsageFlag::color_attachment |
                         RHI::TextureUsageFlag::read_texture,
                     size.x, size.y, 1, 1)));
@@ -394,6 +394,7 @@ namespace
                 target.depth_clear_value = 1.0f;
             }
             luexp(app.renderer->render(app.gui, app.cmdbuf, target, surface));
+            if(!back_buffer) return ok;
             app.blit_context->reset();
             RHI::SamplerDesc sampler(RHI::Filter::linear, RHI::Filter::linear,
                 RHI::Filter::nearest, RHI::TextureAddressMode::clamp,
@@ -410,6 +411,64 @@ namespace
                     RHI::TextureStateFlag::present,
                     RHI::ResourceBarrierFlag::none}
             });
+        }
+        lucatchret;
+        return ok;
+    }
+
+    RV run_headless_gui_test(u32 frames_per_slice)
+    {
+        lutry
+        {
+            luexp(add_modules({module_rhi(), module_font(), module_vg(), GUI::module_gui()}));
+            luexp(init_modules());
+            GUITestApp app;
+            auto device = RHI::get_main_device();
+            for(u32 i = 0; i < device->get_num_command_queues(); ++i)
+            {
+                if(device->get_command_queue_desc(i).type == RHI::CommandQueueType::graphics)
+                {
+                    app.queue = i;
+                    break;
+                }
+            }
+            lucheck(app.queue != U32_MAX);
+            luset(app.cmdbuf, device->new_command_buffer(app.queue));
+            luset(app.renderer, GUI::new_renderer(device));
+            app.gui = GUI::new_context();
+            luexp(app.gui->register_font(Name("default"), Font::get_default_font()));
+            app.width = 1600;
+            app.height = 1000;
+            luexp(resize_gui_target(app, UInt2U(app.width, app.height)));
+            luexp(resize_depth_texture(app, UInt2U(app.width, app.height)));
+            validate_surface_ray_mapping();
+            luexp(validate_blur_filter_planning(app));
+            for(u32 slice = 0; slice < GUITest::NUM_SLICES; ++slice)
+            {
+                app.sheet.slice_index = slice;
+                for(u32 i = 0; i < frames_per_slice; ++i)
+                {
+                    GUI::FrameDesc frame;
+                    frame.logical_size = Float2U((f32)app.width, (f32)app.height);
+                    frame.render_size = UInt2U(app.width, app.height);
+                    app.gui->begin_frame(frame);
+                    auto root = build_frame(app.gui, app.sheet);
+                    luexp(app.gui->apply_layout(root, RectF(0.0f, 0.0f, frame.logical_size.x, frame.logical_size.y)));
+                    app.gui->route_input();
+                    luexp(render_gui_test(app, nullptr));
+                    auto counters = app.renderer->get_performance_counters();
+                    luassert_always(counters.sdf_instance_count > 0 && counters.vg_draw_call_count > 0);
+                    if(slice == GUITest::BLUR_MATERIALS_SLICE)
+                    {
+                        luassert_always(counters.backdrop_capture_count == 8);
+                        luassert_always(counters.render_pass_count == 9);
+                        luassert_always(counters.backdrop_blur_dispatch_count >= 16);
+                    }
+                    luexp(app.cmdbuf->submit({}, {}, true));
+                    app.cmdbuf->wait();
+                    luexp(app.cmdbuf->reset());
+                }
+            }
         }
         lucatchret;
         return ok;
@@ -578,9 +637,14 @@ int luna_main(int argc, const char* argv[])
 {
     u32 initial_slice = 0;
     u32 max_frames = U32_MAX;
+    bool headless = false;
     for(int i = 1; i < argc; ++i)
     {
-        if(!strcmp(argv[i], "--world-space"))
+        if(!strcmp(argv[i], "--headless"))
+        {
+            headless = true;
+        }
+        else if(!strcmp(argv[i], "--world-space"))
         {
             initial_slice = GUITest::WORLD_SURFACE_SLICE;
         }
@@ -594,7 +658,14 @@ int luna_main(int argc, const char* argv[])
         }
     }
     lupanic_if_failed(Luna::init());
-    lupanic_if_failed(run_gui_test(initial_slice, max_frames));
+    if(headless)
+    {
+        lupanic_if_failed(run_headless_gui_test(max_frames == U32_MAX ? 2 : max_frames));
+    }
+    else
+    {
+        lupanic_if_failed(run_gui_test(initial_slice, max_frames));
+    }
     Luna::close();
     return 0;
 }

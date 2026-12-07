@@ -1,6 +1,8 @@
 GUI drawing generates primitive GUI-level commands and preserves their declared Paint Order across two rendering
-backends. Analytic geometry, gradients and shadows use the GUI SDF renderer; text, images and arbitrary vector
+backends. Analytic geometry, gradients and shadows use the standalone SDF renderer; text, images and arbitrary vector
 paths use VG. Higher-level packages decide which commands represent a widget.
+
+The standalone `SDF` module owns analytic programs, CPU validation and GPU rasterization. GUI resolves element coordinates and clips, then submits SDF ranges between VG batches and backdrop boundaries. GUI compatibility helper names forward to SDF. Direct non-GUI usage is described in [[SDF]] and [[SDF Rendering]].
 
 ## Designed functionality
 The drawing system provides a narrow bridge between GUI data and rendering:

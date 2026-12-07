@@ -49,11 +49,6 @@ namespace Luna
 
             u32 append_sdf_program_floats(Vector<f32>& destination, Span<const f32> floats)
             {
-                u32 page_offset = (u32)(destination.size() % SDF_PROGRAM_PAGE_FLOATS);
-                if(page_offset && page_offset + floats.size() > SDF_PROGRAM_PAGE_FLOATS)
-                {
-                    destination.resize(destination.size() + SDF_PROGRAM_PAGE_FLOATS - page_offset, 0.0f);
-                }
                 u32 first_float = (u32)destination.size();
                 destination.insert(destination.end(), floats.begin(), floats.end());
                 return first_float;

@@ -2,7 +2,7 @@
 Approved.
 
 ## Last updated
-2026/8/29
+2026/12/7
 
 ## Background
 LunaSDK currently has an `EditorGUI` module that has already moved away from the old ImGui backend. The current implementation uses explicit GUI contexts, per-frame descriptions, layers, state objects, style entries, render proxies, VG-backed drawing, and GUI debugging support. This direction has proven useful for Studio, in-game GUI rendering, and custom vector rendering.
@@ -162,6 +162,8 @@ submit selected ranges into GUI-owned passes. GUI combines those usages with SDF
 records the actual barriers.
 
 ### SDF shape and paint programs
+The ownership and module boundary in this subsection are superseded by [[ADR-0022 Extract a standalone SDF drawing module]]. The analytic instruction and compositing semantics remain applicable.
+
 GUI owns a signed-distance-field backend for analytic GUI geometry and effects. VG remains the backend for text,
 images, icons and arbitrary vector contours, while SDF handles rectangles, rounded rectangles, circles, ellipses,
 capsules, constructive geometry, gradients, borders, highlights and soft inset or outset effects.
@@ -981,6 +983,7 @@ High-level package decisions remain separate; [[ADR-0015 Introduce GameGUI and G
 GameGUIEditor without changing GUI's primitive-only responsibility.
 
 ## Version history
+* **2026/12/7** Recorded the standalone SDF module extraction and superseding ownership decision.
 * **2026/8/29** Updated the GameGUI cross-reference after the GameGUI decision was renumbered to ADR-0015.
 * **2026/8/25** Clarified that GUI owns the only low-level per-frame execution tree while retained high-level packages may own persistent semantic trees. Added the GameGUI/GameGUIEditor sibling-package boundary, retained the single selected input stream, and rejected generic per-element rotation and scale in favor of a possible future specialized layout type.
 * **2026/8/7** Finalized the pre-release module names. Renamed the general-purpose `GUICore` foundation to `GUI`, and renamed the editor- and data-oriented `GUI` component package to `EditorGUI`. Updated namespaces, public headers, build targets, tests, module boundaries, and documentation to match the finalized responsibilities.
