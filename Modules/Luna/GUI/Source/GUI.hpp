@@ -148,7 +148,7 @@ namespace Luna
             PerformanceCounters m_counters;
 
             virtual void begin_frame(const FrameDesc& desc) override;
-            virtual u32 generation() const override;
+            virtual u32 get_generation() const override;
             virtual FrameDesc get_frame_desc() const override;
             virtual Float2U get_pointer_position() const override;
             virtual Float2U get_pointer_delta() const override;

@@ -72,7 +72,7 @@ Span<const GUI::Element> elements = context->get_elements();
 for(u32 i = 0; i < elements.size(); ++i)
 {
     const GUI::Element& element = elements[i];
-    GUI::ElementHandle handle {element.id, i, context->generation()};
+    GUI::ElementHandle handle {element.id, i, context->get_generation()};
     GUI::LayoutCallbackConfig layout_callbacks = context->get_layout_callback_config(handle);
     GUI::NavigationConfig navigation = context->get_navigation_config(handle);
     GUI::ElementHitTestConfig hit_test = context->get_hit_test_config(handle);

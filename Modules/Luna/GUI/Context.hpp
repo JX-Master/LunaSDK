@@ -49,7 +49,7 @@ namespace Luna
 
             //! Gets the current context generation.
             //! @return Returns the generation value used to validate frame-local handles.
-            virtual u32 generation() const = 0;
+            virtual u32 get_generation() const = 0;
 
             //! Gets the frame description supplied to the latest @ref begin_frame call.
             //! @return Returns the current frame description.

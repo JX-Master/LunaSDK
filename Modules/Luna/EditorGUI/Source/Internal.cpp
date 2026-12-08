@@ -32,9 +32,9 @@ namespace Luna
                 {
                     state = new_object<FrameState>();
                 }
-                if(state->generation != context->generation())
+                if(state->generation != context->get_generation())
                 {
-                    state->generation = context->generation();
+                    state->generation = context->get_generation();
                     state->block_index = 0;
                     state->offset = 0;
                     state->actions.clear();
@@ -269,7 +269,7 @@ namespace Luna
 
         LUNA_EDITOR_GUI_API bool is_item_valid(GUI::IContext* context, const GUI::ElementHandle& item)
         {
-            if(!context || item.generation != context->generation())
+            if(!context || item.generation != context->get_generation())
             {
                 return false;
             }

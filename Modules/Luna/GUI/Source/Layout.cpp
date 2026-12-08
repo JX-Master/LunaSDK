@@ -246,7 +246,7 @@ namespace Luna
                 {
                     return MeasureResult();
                 }
-                ElementHandle handle { element.id, element_index, context->generation() };
+                ElementHandle handle { element.id, element_index, context->get_generation() };
                 LayoutCallbackConfig callbacks = context->get_layout_callback_config(handle);
                 if(!callbacks.measure_callback)
                 {
@@ -1157,7 +1157,7 @@ namespace Luna
             }
             history->visible_rect = RectF(desc.scroll_offset.x, desc.scroll_offset.y,
                 content_rect.width, content_rect.height);
-            history->layout_generation = context->generation();
+            history->layout_generation = context->get_generation();
             RV state_result = context->set_state(make_state_id<ScrollViewportHistoryState>(parent->id),
                 history.object(), StateLifetime::next_frame);
             if(failed(state_result))
@@ -1169,7 +1169,7 @@ namespace Luna
 
         LUNA_GUI_API RectF get_scroll_viewport_visible_rect(IContext* context, const ElementHandle& element)
         {
-            if(!context || element.generation != context->generation())
+            if(!context || element.generation != context->get_generation())
             {
                 return RectF(0.0f, 0.0f, 0.0f, 0.0f);
             }
@@ -1180,7 +1180,7 @@ namespace Luna
             }
 
             Ref<ScrollViewportHistoryState> history = find_scroll_viewport_history(context, viewport->id);
-            if(history && context->generation() - history->layout_generation == 1)
+            if(history && context->get_generation() - history->layout_generation == 1)
             {
                 return history->visible_rect;
             }

@@ -120,7 +120,7 @@ namespace Luna
                 action->state->visible_min_y = max(table->layout_result.clip_rect.offset_y - content_top, 0.0f);
                 action->state->visible_max_y = max(table->layout_result.clip_rect.offset_y +
                     table->layout_result.clip_rect.height - content_top, action->state->visible_min_y);
-                action->state->layout_generation = context->generation();
+                action->state->layout_generation = context->get_generation();
                 return ok;
             }
 
@@ -257,7 +257,7 @@ namespace Luna
             scope.row_open = true;
             scope.row_visible = true;
             if(scope.desc.fixed_row_height_mode && scope.desc.virtualize_fixed_rows &&
-                scope.state->layout_generation + 1 == context->generation())
+                scope.state->layout_generation + 1 == context->get_generation())
             {
                 f32 row_top = (f32)scope.current_row *
                     (max(scope.desc.fixed_row_height, 0.0f) + scope.desc.gap.y);

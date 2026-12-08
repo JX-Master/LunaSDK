@@ -411,11 +411,11 @@ namespace Luna
         {
             if (!context)
                 return E_BAD_ARGUMENTS;
-            if (context->generation() == 0)
+            if (context->get_generation() == 0)
             {
                 return set_error(E_BAD_CALLING_TIME, "GameGUI instance build requires a begun GUI context frame.");
             }
-            if (context == gui && context->generation() == build_generation)
+            if (context == gui && context->get_generation() == build_generation)
             {
                 return set_error(E_BAD_CALLING_TIME,
                                  "A GameGUI instance can only be built once per GUI context frame.");
@@ -427,7 +427,7 @@ namespace Luna
                     return result.errcode();
             }
             gui = context;
-            build_generation = context->generation();
+            build_generation = context->get_generation();
             frame_data.clear();
             generated_nodes.clear();
             generated_node_info.clear();
@@ -444,7 +444,7 @@ namespace Luna
         {
             if (!context || context != gui)
                 return E_BAD_ARGUMENTS;
-            if (context->generation() != build_generation)
+            if (context->get_generation() != build_generation)
                 return E_BAD_CALLING_TIME;
             actions.clear();
             relayout = false;

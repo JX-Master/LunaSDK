@@ -151,7 +151,7 @@ namespace Luna
             m_counters.state_gc_ms = perf_elapsed_ms(gc_begin, gc_end);
         }
 
-        u32 Context::generation() const
+        u32 Context::get_generation() const
         {
             lutsassert();
             return m_generation;
