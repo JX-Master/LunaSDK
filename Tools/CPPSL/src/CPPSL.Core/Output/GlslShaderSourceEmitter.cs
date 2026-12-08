@@ -645,6 +645,13 @@ internal sealed class GlslShaderSourceEmitter : CppslShaderSourceEmitterBase
     protected override string MapValueType(string type)
     {
         var normalized = MapShaderTypeName(type);
+        var arrayIndex = normalized.IndexOf('[');
+        if (arrayIndex >= 0)
+        {
+            var elementType = normalized[..arrayIndex].TrimEnd();
+            return $"{MapValueType(elementType)}{normalized[arrayIndex..]}";
+        }
+
         return normalized switch
         {
             "float2" => "vec2",

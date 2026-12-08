@@ -57,8 +57,13 @@ var localArrayGlslText = File.ReadAllText(localArrayResult.Artifacts.GetOutputPa
 var localArrayMslText = File.ReadAllText(localArrayResult.Artifacts.GetOutputPath(CppslOutputTarget.Msl));
 if (!AssertContainsAll(localArrayHlslText, new[] { "float values[4];" },
         "expected HLSL local arrays to place dimensions after the variable name.") ||
-    !AssertContainsAll(localArrayGlslText, new[] { "float values[4];" },
-        "expected GLSL local arrays to place dimensions after the variable name.") ||
+    !AssertContainsAll(localArrayGlslText,
+        new[]
+        {
+            "float values[4];", "vec2 vertices[3];", "ivec2 signed_vectors[2];",
+            "uvec3 unsigned_vectors[2];", "bvec4 masks[2];", "mat4 matrices[2];", "vec2 grid[2][3];"
+        },
+        "expected GLSL arrays to map element types and place dimensions after the variable name.") ||
     !AssertContainsAll(localArrayMslText, new[] { "float values[4];" },
         "expected MSL local arrays to place dimensions after the variable name.") ||
     !AssertNotContainsAny(localArrayHlslText + localArrayGlslText + localArrayMslText,
