@@ -61,7 +61,7 @@ int luna_main(int argc, const char* argv[])
         luexp(RHITestBed::init());
         while(true)
         {
-            Window::poll_events();
+            lupanic_if_failed(Window::process_events(0));
             auto window = RHITestBed::get_window();
             if(window->is_closed()) break;
             if(window->is_minimized())

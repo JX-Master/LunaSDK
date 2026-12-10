@@ -192,7 +192,7 @@ namespace Luna::GameGUIEditor::Internal
             }
             plans.push_back(move(plan));
         }
-        // Window close callbacks run during poll_events, outside the GUI frame.
+        // Window close callbacks run during process_events, outside the GUI frame.
         for(usize i = 0; i < plans.size(); ++i)
         {
             if(commit_directory_close(plans[i])) continue;

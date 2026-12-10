@@ -17,10 +17,29 @@
 #include <Luna/Runtime/Unicode.hpp>
 #include <Luna/Runtime/Thread.hpp>
 #include <Luna/Runtime/TSAssert.hpp>
+#include <Luna/Runtime/Atomic.hpp>
 #include <Luna/HID/KeyCode.hpp>
 #import <Cocoa/Cocoa.h>
 #import <objc/runtime.h>
 #include <Carbon/Carbon.h>
+
+// Native NSEvents own these payloads; this counter only supports shutdown cleanup.
+static volatile Luna::u32 g_cocoa_post_count = 0;
+static char g_cocoa_post_payload_key;
+
+@interface LunaPostedEventPayload : NSObject
+{
+@public
+    Luna::ObjRef posted_event;
+}
+@end
+
+@implementation LunaPostedEventPayload
+- (void)dealloc
+{
+    if(posted_event) Luna::atom_dec_u32(&g_cocoa_post_count);
+}
+@end
 
 namespace Luna
 {
@@ -154,17 +173,86 @@ namespace Luna
         }
 
         static void process_cocoa_event(NSEvent* event);
+        static id g_post_event_monitor;
 
-        LUNA_WINDOW_API void poll_events(bool wait_events)
+        static bool dispatch_posted_cocoa_event(NSEvent* event)
         {
-            lutsassert_main_thread();
+            LunaPostedEventPayload* payload = objc_getAssociatedObject(event, &g_cocoa_post_payload_key);
+            if(!payload) return false;
+            ObjRef posted = move(payload->posted_event);
+            if(posted)
+            {
+                atom_dec_u32(&g_cocoa_post_count);
+                if(g_event_dispatching_initialized) dispatch_event_to_handler(posted.get());
+            }
+            return true;
+        }
+
+        RV init_event_dispatching()
+        {
+            // AppKit-owned modal loops dispatch through sendEvent rather than our explicit pump.
+            g_post_event_monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskApplicationDefined
+                handler:^NSEvent*(NSEvent* event) {
+                    return dispatch_posted_cocoa_event(event) ? nil : event;
+                }];
+            return g_post_event_monitor ? RV(ok) : RV(E_OUT_OF_MEMORY);
+        }
+
+        void close_event_dispatching()
+        {
+            // Producers have stopped. Consume native envelopes with application dispatch disabled.
+            while(atom_add_u32(&g_cocoa_post_count, 0))
+            {
+                @autoreleasepool
+                {
+                    NSEvent* event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:nil
+                        inMode:NSDefaultRunLoopMode dequeue:YES];
+                    if(!event) break;
+                    process_cocoa_event(event);
+                }
+            }
+            [NSEvent removeMonitor:g_post_event_monitor];
+            g_post_event_monitor = nil;
+        }
+
+        RV platform_post_event(object_t event)
+        {
+            @autoreleasepool
+            {
+                LunaPostedEventPayload* payload = [[LunaPostedEventPayload alloc] init];
+                if(!payload) return E_OUT_OF_MEMORY;
+                NSEvent* native_event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                    location:NSZeroPoint modifierFlags:0
+                    timestamp:[[NSProcessInfo processInfo] systemUptime]
+                    windowNumber:0 context:nil subtype:0 data1:0 data2:0];
+                if(!native_event) return E_OUT_OF_MEMORY;
+                payload->posted_event = event;
+                atom_inc_u32(&g_cocoa_post_count);
+                objc_setAssociatedObject(native_event, &g_cocoa_post_payload_key, payload, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                [NSApp postEvent:native_event atStart:NO];
+            }
+            return ok;
+        }
+
+        RV platform_process_events(u32 timeout_ms)
+        {
             @autoreleasepool
             {
                 NSEvent* event = nil;
-                if(wait_events)
+                bool processed = false;
+                u64 generation = g_event_dispatch_generation;
+                while((event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:nil
+                    inMode:NSDefaultRunLoopMode dequeue:YES]))
                 {
+                    processed = true;
+                    process_cocoa_event(event);
+                }
+                if(!processed && generation == g_event_dispatch_generation && timeout_ms)
+                {
+                    NSDate* deadline = timeout_ms == U32_MAX ? [NSDate distantFuture] :
+                        [NSDate dateWithTimeIntervalSinceNow:(NSTimeInterval)timeout_ms / 1000.0];
                     event = [NSApp nextEventMatchingMask:NSEventMaskAny
-                                       untilDate:[NSDate distantFuture]
+                                       untilDate:deadline
                                           inMode:NSDefaultRunLoopMode
                                          dequeue:YES];
                     if(event)
@@ -180,6 +268,7 @@ namespace Luna
                     process_cocoa_event(event);
                 }
             }
+            return ok;
         }
 
         void post_custom_event_to_queue(Window* window, u32 event_type, u32 data1, u32 data2)
@@ -237,6 +326,7 @@ namespace Luna
         {
             @autoreleasepool
             {
+                if(dispatch_posted_cocoa_event(event)) return;
                 if([event type] == NSEventTypeKeyDown && cocoa_application_menu_handle_key_down(event))
                 {
                     // performKeyEquivalent already invoked the menu action. Do not dispatch the same key

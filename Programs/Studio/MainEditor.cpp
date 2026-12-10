@@ -496,7 +496,7 @@ namespace Luna
 
     RV MainEditor::update()
     {
-        Window::poll_events();
+        lupanic_if_failed(Window::process_events(0));
 
 #if defined(LUNA_PLATFORM_MACOS)
         if(Window::is_application_quit_requested())

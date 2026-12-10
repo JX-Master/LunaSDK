@@ -78,7 +78,7 @@ namespace Luna
 
             while(true)
             {
-                Window::poll_events();
+                lupanic_if_failed(Window::process_events(0));
                 if (app.window->is_closed()) break;
                 if (app.window->is_minimized())
                 {

@@ -178,7 +178,7 @@ int luna_main(int argc, const char* argv[])
 
         while(true)
         {
-            Window::poll_events();
+            lupanic_if_failed(Window::process_events(0));
             if(context.window->is_closed()) break;
 #if defined(LUNA_PLATFORM_WINDOWS) || defined(LUNA_PLATFORM_MACOS)
             if(context.show_message_box)

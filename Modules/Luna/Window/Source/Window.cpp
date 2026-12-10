@@ -42,6 +42,12 @@ namespace Luna
 #endif
                 Meta::register_Window_types();
                 RV result = platform_init();
+                if(succeeded(result))
+                {
+                    result = init_event_dispatching();
+                    if(failed(result)) platform_close();
+                    else g_event_dispatching_initialized = true;
+                }
                 if(failed(result))
                 {
                     g_name.clear();
@@ -51,6 +57,9 @@ namespace Luna
             }
             virtual void on_close() override
             {
+                g_event_dispatching_initialized = false;
+                set_event_handler(nullptr, nullptr);
+                close_event_dispatching();
                 platform_close();
                 g_name.clear();
                 g_name.shrink_to_fit();

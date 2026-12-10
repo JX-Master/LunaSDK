@@ -164,7 +164,7 @@ Include the accepted quit state in the application loop:
 ```cpp
 while(!Window::is_application_quit_requested() && !window->is_closed())
 {
-    Window::poll_events();
+    lupanic_if_failed(Window::process_events(0));
     if(Window::is_application_quit_requested() || window->is_closed()) break;
     // Update and render one frame.
 }

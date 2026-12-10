@@ -177,7 +177,7 @@ RV DemoApp::init()
 }
 RV DemoApp::update()
 {
-    Window::poll_events();
+    lupanic_if_failed(Window::process_events(0));
     if(window->is_closed()) return ok;
     if(window->is_minimized())
     {

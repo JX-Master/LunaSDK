@@ -15,6 +15,16 @@ namespace Luna
     namespace Window
     {
         void dispatch_event_to_handler(object_t event);
+        //! Native endpoints are created/destroyed on the application event thread.
+        RV init_event_dispatching();
+        void close_event_dispatching();
+        RV platform_post_event(object_t event);
+        RV platform_process_events(u32 timeout_ms);
+        //! Main-thread dispatch state. Lifecycle changes must not overlap posting.
+        extern bool g_event_dispatching_initialized;
+        extern u64 g_event_dispatch_generation;
+        //! Computes the remaining native wait budget using Runtime's monotonic clock.
+        u32 remaining_event_wait_time(u64 start_ticks, u32 timeout_ms);
 #if defined(LUNA_PLATFORM_MACOS)
         // Dispatches one application-defined menu command through the Window event handler.
         void dispatch_application_menu_item_invoked(application_menu_item_id_t item_id);
@@ -23,9 +33,5 @@ namespace Luna
         // Clears the sticky accepted quit-request state.
         void reset_application_quit_request();
 #endif
-        // Used to check whether any event is dispatched in the current event iteration.
-        // If this is false and wait_events is true when calling poll_events, we should wait for the event.
-        // This is used only for iOS and Android, since Windows/macOS has native API for waiting events.
-        extern bool g_any_event_dispatched;
     }
 }

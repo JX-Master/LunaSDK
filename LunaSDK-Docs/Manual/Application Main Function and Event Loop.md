@@ -53,7 +53,7 @@ RV run_app()
 
         while(!window->is_closed())
         {
-            Window::poll_events();
+            lupanic_if_failed(Window::process_events(0));
             // Update and render one frame here.
         }
 
@@ -83,13 +83,15 @@ Set `Window::StartupParams` after adding the Window module but before `init_modu
 
 ## Application event loop
 
-Call `Window::poll_events` regularly on the main thread. With its default argument, it processes pending platform events and returns. Passing `true` waits until an event is available when the queue is empty.
+Call `Window::process_events(timeout_ms)` regularly on the application event thread (the Runtime main thread). It consumes native and posted events and invokes the installed handler. The default timeout is zero, which processes pending work without blocking. A finite timeout allows an idle wait of at most that many milliseconds; `U32_MAX` permits an indefinite wait when no work is pending. The function returns `RV`; timeout is a successful return. Check or propagate the result rather than discarding it.
 
-`AppMain.hpp` does not call `poll_events` automatically. This is true on desktop and mobile platforms: the platform adapter reaches `luna_main`, and the application owns the loop that pumps events, updates state, and renders frames.
+`Window::post_event` asynchronously submits an application-defined boxed event from any thread during the initialized Window lifetime. Posted events use the same handler and wake native event processing. Pending storage and scheduling belong to the platform, with no global ordering guarantee between posted events and native input or lifecycle callbacks. See [[Application Event Posting]] and [[Application Event Processing]] for ownership, scheduling, migration, and shutdown details.
+
+`AppMain.hpp` does not call `process_events` automatically. This is true on desktop and mobile platforms: the platform adapter reaches `luna_main`, and the application owns the loop that processes events, updates state, and renders frames.
 
 ## Event handling
 
-The Window module has one application-wide event handler, installed with `Window::set_event_handler`. `Window::poll_events` calls that handler synchronously for every fetched event. The event is a boxed object; use `cast_object<T>` to test its concrete type.
+The Window module has one application-wide event handler, installed with `Window::set_event_handler`. Native and posted events call this handler on the application event thread while the native loop is processing work, including during native modal or nested loops where applicable. The event is a boxed object; use `cast_object<T>` to test its concrete type.
 
 Window events derive from `Window::WindowEvent` and retain the target `IWindow` in their `window` member. Application lifecycle events derive from `Window::ApplicationEvent`. Examples include:
 
@@ -101,7 +103,7 @@ Window events derive from `Window::WindowEvent` and retain the target `IWindow` 
 
 `WindowRequestCloseEvent::do_close` is initialized to `true`. A handler may set it to `false` to reject a close request. Most other events are notifications and have no mutable default action.
 
-The handler and its userdata are global to the Window module and are not retained. Clear the handler before destroying its userdata or before handing event processing to another application component.
+The handler and its userdata are global to the Window module and are not retained. Posted events select the handler active at delivery time. Stop and join background producers and clear the handler before destroying its userdata or handing event processing to another application component.
 
 ## Supplying a native entry point manually
 

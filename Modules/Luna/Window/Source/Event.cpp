@@ -11,8 +11,8 @@
 #define LUNA_WINDOW_API LUNA_EXPORT
 #include "Event.hpp"
 #include "Window.hpp"
-#include <Luna/Runtime/RingDeque.hpp>
 #include <Luna/Runtime/TSAssert.hpp>
+#include <Luna/Runtime/Time.hpp>
 
 namespace Luna
 {
@@ -20,18 +20,40 @@ namespace Luna
     {
         void(*g_event_handler)(object_t event, void* userdata) = nullptr;
         void* g_event_handler_userdata = nullptr;
-        bool g_any_event_dispatched = false;
+        bool g_event_dispatching_initialized = false;
+        u64 g_event_dispatch_generation = 0;
 #if defined(LUNA_PLATFORM_MACOS)
         bool g_application_quit_requested = false;
 #endif
 
         void dispatch_event_to_handler(object_t event)
         {
-            g_any_event_dispatched = true;
+            ++g_event_dispatch_generation;
             if(g_event_handler)
             {
                 g_event_handler(event, g_event_handler_userdata);
             }
+        }
+
+        LUNA_WINDOW_API RV post_event(object_t event)
+        {
+            if(!event) return E_BAD_ARGUMENTS;
+            if(!g_event_dispatching_initialized) return E_BAD_CALLING_TIME;
+            return platform_post_event(event);
+        }
+
+        LUNA_WINDOW_API RV process_events(u32 timeout_ms)
+        {
+            lutsassert_main_thread();
+            if(!g_event_dispatching_initialized) return E_BAD_CALLING_TIME;
+            return platform_process_events(timeout_ms);
+        }
+
+        u32 remaining_event_wait_time(u64 start_ticks, u32 timeout_ms)
+        {
+            if(timeout_ms == U32_MAX) return U32_MAX;
+            f64 elapsed_ms = (f64)(get_ticks() - start_ticks) * 1000.0 / get_ticks_per_second();
+            return elapsed_ms >= (f64)timeout_ms ? 0 : (u32)((f64)timeout_ms - elapsed_ms);
         }
 
 #if defined(LUNA_PLATFORM_MACOS)

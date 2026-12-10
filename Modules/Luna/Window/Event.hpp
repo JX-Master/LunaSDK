@@ -26,20 +26,46 @@ namespace Luna
         //! @addtogroup Window
         //! @{
 
-        //! Sets the function for handling events fetched by @ref poll_events.
+        //! Sets the application-wide handler for native and posted events.
         //! @param[in] event_handler The function that will be called for handling each fetched event.
         //! @param[in] userdata The user-defined data that will be passed to `event_handler`.
+        //! @remark Call on the application event thread. The handler and userdata are not retained.
         LUNA_WINDOW_API void set_event_handler(void(*event_handler)(object_t event, void* userdata), void* userdata);
 
-        //! Gets the function for handling events fetched by @ref poll_events.
+        //! Gets the application-wide handler for native and posted events.
         //! @param[out] out_event_handler Returns the function that is set for handling each fetched event.
-        //! @param[out] out_userdata Returns the user-defined data that will be passed to `
+        //! @param[out] out_userdata Returns the userdata passed to the installed handler.
+        //! @remark Call on the application event thread. Either output pointer may be null.
         LUNA_WINDOW_API void get_event_handler(void(**out_event_handler)(object_t event, void* userdata), void** out_userdata);
 
-        //! Processes all application events in the event queue.
-        //! @param[in] wait_events Whether to suspend the current thread until one event is 
-        //! fetched if the event queue is empty.
-        LUNA_WINDOW_API void poll_events(bool wait_events = false);
+        //! Posts an application-defined boxed event using the platform event mechanism.
+        //! @param[in] event A non-null boxed object. Deriving from @ref ApplicationEvent is optional.
+        //! @return Returns success when accepted, or an argument, lifecycle, or native posting error.
+        //! @details Retains the object until asynchronous dispatch completes or Window discards it at shutdown.
+        //! Dispatch uses the handler installed at delivery time and occurs on the application event thread.
+        //! The posting call never invokes the handler inline. Native modal loops may dispatch the event.
+        //! A failed post does not retain the event for later delivery. A successful post may be processed before
+        //! this call returns on another thread. Do not modify the event or its referenced payload after posting.
+        //! @remark Ordering relative to native input, timers and lifecycle callbacks follows platform rules.
+        //! There is no cross-source FIFO guarantee. Posting a native request type does not perform its native
+        //! operation or default action. Events delivered without a handler are released without notification.
+        //! @par Valid Usage
+        //! * Window must be initialized. Stop and join producers before closing Window or destroying handler data.
+        //! * Initialization and shutdown must not overlap this call.
+        //! * Request exit from callbacks; close Window only after event processing has returned to the outer loop.
+        //! @threadsafe
+        LUNA_WINDOW_API RV post_event(object_t event);
+
+        //! Consumes native and posted events and invokes the application event handler.
+        //! @param[in] timeout_ms Maximum idle wait when no work is pending, in milliseconds. Zero (the default)
+        //! processes pending events without blocking; @ref U32_MAX
+        //! permits an indefinite wait. Callback execution may take additional time.
+        //! @return Returns success on dispatch, native wakeup or timeout, or a lifecycle/platform error.
+        //! @details A successfully posted event wakes the native wait. The platform may return without delivering
+        //! a translated event. Native scheduling, nested loops and event coalescing retain their platform semantics.
+        //! @par Valid Usage
+        //! * Call on the application event thread (the Runtime main thread), after Window initialization.
+        LUNA_WINDOW_API RV process_events(u32 timeout_ms = 0);
 
 #if defined(LUNA_PLATFORM_MACOS)
         //! Checks whether a macOS application quit request was accepted by the event handler.

@@ -71,7 +71,7 @@ Handle `WindowDPIScaleChangedEvent` through the application-wide event handler, 
 
 ## Window events
 
-Install one application-wide handler with `Window::set_event_handler`, and call `Window::poll_events` from the main loop. There is no per-window `get_events` API. Every event derived from `WindowEvent` contains a retained `window` member identifying its target.
+Install one application-wide handler with `Window::set_event_handler`, and call `Window::process_events(0)` from the main loop to consume and dispatch pending events without blocking. Check its `RV` result, or supply an explicit finite timeout or `U32_MAX` for optional idle waiting. There is no per-window `get_events` API. Every event derived from `WindowEvent` contains a retained `window` member identifying its target.
 
 ```cpp
 #include <Luna/Runtime/Log.hpp>

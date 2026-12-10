@@ -31,7 +31,7 @@ namespace Luna
                     i32 frame_index = 0;
                     while(true)
                     {
-                        Window::poll_events();
+                        lupanic_if_failed(Window::process_events(0));
                         // Native menus can close documents before a GUI frame has begun.
                         for(u64 id : deferred_document_removals) remove_document_view(id);
                         deferred_document_removals.clear();

@@ -98,25 +98,91 @@ namespace Luna
             }
         }
 
-        LUNA_WINDOW_API void poll_events(bool wait_events)
+        static HWND g_post_event_window = nullptr;
+        static constexpr UINT POSTED_EVENT_MESSAGE = WM_APP + 0x31;
+        static constexpr const wchar_t* POSTED_EVENT_CLASS = L"LunaPostedEventWindow";
+
+        static LRESULT CALLBACK posted_event_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
         {
-            lutsassert_main_thread();
-            MSG msg;
-            if (wait_events)
+            if(message == POSTED_EVENT_MESSAGE)
             {
-                // Wait for at least one event.
-                if (GetMessageW(&msg, NULL, 0, 0))
-                {
-                    TranslateMessage(&msg);
-                    DispatchMessageW(&msg);
-                }
+                ObjRef event;
+                event.attach((object_t)lparam);
+                if(g_event_dispatching_initialized && event) dispatch_event_to_handler(event.get());
+                return 0;
             }
-            // Poll all remaining events.
+            return DefWindowProcW(window, message, wparam, lparam);
+        }
+
+        RV init_event_dispatching()
+        {
+            WNDCLASSEXW desc = {};
+            desc.cbSize = sizeof(desc);
+            desc.hInstance = GetModuleHandleW(nullptr);
+            desc.lpfnWndProc = posted_event_window_proc;
+            desc.lpszClassName = POSTED_EVENT_CLASS;
+            if(!RegisterClassExW(&desc))
+                return set_error(E_BAD_PLATFORM_CALL, "RegisterClassExW for posted events failed: %lu", GetLastError());
+            g_post_event_window = CreateWindowExW(0, POSTED_EVENT_CLASS, L"", 0,
+                0, 0, 0, 0, HWND_MESSAGE, nullptr, desc.hInstance, nullptr);
+            if(!g_post_event_window)
+            {
+                DWORD error = GetLastError();
+                UnregisterClassW(POSTED_EVENT_CLASS, desc.hInstance);
+                return set_error(E_BAD_PLATFORM_CALL, "CreateWindowExW for posted events failed: %lu", error);
+            }
+            return ok;
+        }
+
+        void close_event_dispatching()
+        {
+            MSG message;
+            while(PeekMessageW(&message, g_post_event_window,
+                POSTED_EVENT_MESSAGE, POSTED_EVENT_MESSAGE, PM_REMOVE))
+            {
+                object_release((object_t)message.lParam);
+            }
+            DestroyWindow(g_post_event_window);
+            g_post_event_window = nullptr;
+            UnregisterClassW(POSTED_EVENT_CLASS, GetModuleHandleW(nullptr));
+        }
+
+        RV platform_post_event(object_t event)
+        {
+            object_retain(event);
+            if(!PostMessageW(g_post_event_window, POSTED_EVENT_MESSAGE, 0, (LPARAM)event))
+            {
+                DWORD error = GetLastError();
+                object_release(event);
+                return set_error(error == ERROR_NOT_ENOUGH_QUOTA ? E_NOT_READY : E_BAD_PLATFORM_CALL,
+                    "PostMessageW failed: %lu", error);
+            }
+            return ok;
+        }
+
+        static bool pump_windows_events()
+        {
+            MSG msg;
+            bool processed = false;
             while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE))
             {
+                processed = true;
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
+            return processed;
+        }
+
+        RV platform_process_events(u32 timeout_ms)
+        {
+            u64 generation = g_event_dispatch_generation;
+            if(pump_windows_events() || generation != g_event_dispatch_generation || !timeout_ms) return ok;
+            DWORD result = MsgWaitForMultipleObjectsEx(0, nullptr, timeout_ms,
+                QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            if(result == WAIT_FAILED)
+                return set_error(E_BAD_PLATFORM_CALL, "MsgWaitForMultipleObjectsEx failed: %lu", GetLastError());
+            pump_windows_events();
+            return ok;
         }
 
         template <typename T>

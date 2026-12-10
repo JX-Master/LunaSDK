@@ -33,7 +33,7 @@ int luna_main(int argc, const char* argv[])
     }
     while(!window->is_closed())
     {
-        Luna::Window::poll_events();
+        lupanic_if_failed(Luna::Window::process_events(0));
         Luna::sleep(16);
     }
     Luna::close();

@@ -11,6 +11,7 @@
 #define LUNA_WINDOW_API LUNA_EXPORT
 #include "CocoaWindowImpl.h"
 #include "../../Window.hpp"
+#include "../../Event.hpp"
 #include <Luna/Runtime/Thread.hpp>
 #include <Luna/Runtime/TSAssert.hpp>
 #include <Luna/Runtime/HashMap.hpp>
@@ -21,13 +22,7 @@
 
 inline void dispatch_event_to_handler(Luna::object_t event)
 {
-    void(*event_handler)(Luna::object_t event, void* userdata);
-    void* event_handler_userdata;
-    Luna::Window::get_event_handler(&event_handler, &event_handler_userdata);
-    if(event_handler)
-    {
-        event_handler(event, event_handler_userdata);
-    }
+    Luna::Window::dispatch_event_to_handler(event);
 }
 
 // Forward declaration for the delegate

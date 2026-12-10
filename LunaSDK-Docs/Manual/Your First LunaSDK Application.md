@@ -271,16 +271,16 @@ DemoApp::~DemoApp()
 }
 ```
 
-Window events are not polled automatically. Call `Window::poll_events` once per frame from `update`:
+Window events are not consumed or dispatched automatically. Call `Window::process_events(0)` once per frame from `update` and check its result; the explicit zero timeout preserves a nonblocking frame loop:
 ```c++
 RV DemoApp::update()
 {
-    Window::poll_events();
+    lupanic_if_failed(Window::process_events(0));
     return ok;
 }
 ```
 
-This call polls events for all existing windows, so no specific window is passed. A `WindowRequestCloseEvent` closes its target by default unless the event handler sets `do_close` to `false`. We can therefore complete the `is_exiting` method by querying the window state:
+This call consumes and dispatches pending events for all existing windows, so no specific window is passed. A `WindowRequestCloseEvent` closes its target by default unless the event handler sets `do_close` to `false`. We can therefore complete the `is_exiting` method by querying the window state:
 
 ```c++
 bool DemoApp::is_exiting()
@@ -334,7 +334,7 @@ RV DemoApp::init()
 }
 RV DemoApp::update()
 {
-    Window::poll_events();
+    lupanic_if_failed(Window::process_events(0));
     return ok;
 }
 bool DemoApp::is_exiting()
@@ -1095,12 +1095,12 @@ We can increase the rotation angle of the camera by one at every frame by adding
 camera_rotation += 1.0f;
 ```
 
-Since we are going to use many functions that may throw errors, it is better to declare one `lutry`-`lucatch` scope that wraps all succeeding codes in `DemoApp:update`. Also, we don't want to render the image if the window is closed or minimized, so we add two early-out conditions after `Window::poll_events()`. Now `DemoApp::update` should look like this:
+Since we are going to use many functions that may throw errors, it is better to declare one `lutry`-`lucatch` scope that wraps all succeeding codes in `DemoApp:update`. Also, we don't want to render the image if the window is closed or minimized, so we add two early-out conditions after `Window::process_events(0)`. Now `DemoApp::update` should look like this:
 
 ```c++
 RV DemoApp::update()
 {
-    Window::poll_events();
+    lupanic_if_failed(Window::process_events(0));
     if(window->is_closed()) return ok;
     if(window->is_minimized()) return ok;
     lutry
