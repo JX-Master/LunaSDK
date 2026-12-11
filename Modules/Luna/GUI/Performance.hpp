@@ -23,7 +23,7 @@ namespace Luna
             u32 layer_count = 0;
             //! Number of elements in the frame.
             u32 element_count = 0;
-            //! Number of input events queued for the frame.
+            //! Number of events selected by the latest @ref IContext::begin_frame, excluding pending input.
             u32 input_event_count = 0;
             //! Number of input events delivered to routed elements.
             u32 delivered_input_event_count = 0;

@@ -123,11 +123,11 @@ namespace
     bool independent_contacts()
     {
         Surface s;
-        buttons(s);
         send(s.gui, GUI::InputEventType::pointer_move, 20, 60);
         send(s.gui, GUI::InputEventType::pointer_down, 20, 60);
         send(s.gui, GUI::InputEventType::touch_down, 20, 20, 1, 7);
         send(s.gui, GUI::InputEventType::touch_down, 30, 20, 1, 8);
+        buttons(s);
         s.resolve();
         CHECK(s.gui->captured_element() == 11);
         CHECK(s.gui->is_pointer_button_down(GUI::PointerButton::left));
@@ -140,8 +140,8 @@ namespace
         CHECK(first.captured_element == 10 && second.captured_element == 10);
         CHECK(s.gui->get_interaction_state(10).touch_active);
 
-        buttons(s);
         send(s.gui, GUI::InputEventType::touch_cancel, 20, 20, 1, 7);
+        buttons(s);
         s.resolve();
         CHECK(!s.gui->get_touch_state(7, 1, first));
         CHECK(s.gui->get_touch_state(8, 1, second));
@@ -149,9 +149,9 @@ namespace
         CHECK(s.gui->captured_element() == 11);
         CHECK(!s.gui->get_interaction_state(10).clicked);
 
-        buttons(s);
         send(s.gui, GUI::InputEventType::touch_up, 30, 20, 1, 8);
         send(s.gui, GUI::InputEventType::pointer_up, 20, 60);
+        buttons(s);
         s.resolve();
         CHECK(s.gui->get_interaction_state(10).touch_clicked);
         CHECK(s.gui->get_interaction_state(11).clicked);
@@ -162,8 +162,8 @@ namespace
     bool cancellation_and_reuse()
     {
         Surface s;
-        buttons(s);
         send(s.gui, GUI::InputEventType::touch_down, 20, 20);
+        buttons(s);
         s.resolve();
         buttons(s, true);
         s.resolve();
@@ -174,25 +174,25 @@ namespace
             canceled |= event.type == GUI::InputEventType::touch_cancel;
         CHECK(canceled && !s.gui->get_interaction_state(10).clicked);
 
-        buttons(s);
         send(s.gui, GUI::InputEventType::touch_up, 20, 20);
+        buttons(s);
         s.resolve();
         CHECK(!s.gui->get_interaction_state(10).clicked);
-        buttons(s);
         tap(s.gui, 20, 20);
+        buttons(s);
         s.resolve();
         CHECK(s.gui->get_interaction_state(10).touch_clicked);
 
-        buttons(s);
         send(s.gui, GUI::InputEventType::touch_down, 20, 20);
+        buttons(s);
         s.resolve();
         buttons(s, false, false);
         s.resolve();
         CHECK(!s.gui->get_touch_state(7, 1, state));
 
-        buttons(s);
         send(s.gui, GUI::InputEventType::touch_down, 20, 20);
         send(s.gui, GUI::InputEventType::blur, 0, 0);
+        buttons(s);
         s.resolve();
         CHECK(!s.gui->get_touch_state(7, 1, state));
         CHECK(!s.gui->get_interaction_state(10).clicked);
@@ -202,31 +202,31 @@ namespace
     bool tap_threshold_and_capture()
     {
         Surface s;
-        buttons(s);
         send(s.gui, GUI::InputEventType::touch_down, 20, 20);
         send(s.gui, GUI::InputEventType::touch_move, 24, 21);
         send(s.gui, GUI::InputEventType::touch_up, 24, 21);
+        buttons(s);
         s.resolve();
         CHECK(s.gui->get_interaction_state(10).touch_clicked);
-        buttons(s);
         tap(s.gui, 24, 21, 2);
+        buttons(s);
         s.resolve();
         CHECK(s.gui->get_interaction_state(10).touch_double_clicked);
-        buttons(s);
         send(s.gui, GUI::InputEventType::touch_down, 20, 20);
         send(s.gui, GUI::InputEventType::touch_up, 120, 20);
+        buttons(s);
         s.resolve();
         CHECK(!s.gui->get_interaction_state(10).clicked);
 
-        buttons(s);
         send(s.gui, GUI::InputEventType::touch_down, 20, 20);
+        buttons(s);
         s.resolve();
         s.gui->capture_touch(7, 1, 11);
         GUI::TouchState state;
         CHECK(s.gui->get_touch_state(7, 1, state) && state.captured_element == 11);
         CHECK(s.gui->captured_element() == 0);
-        buttons(s);
         send(s.gui, GUI::InputEventType::touch_move, 500, 500);
+        buttons(s);
         s.resolve();
         bool delivered = false;
         for(const auto& event : s.gui->get_delivered_input_events(11))
@@ -262,12 +262,12 @@ namespace
         for(auto mode : {EditorGUI::InputMode::pointer, EditorGUI::InputMode::touch})
         {
             Surface s(mode);
-            auto viewport = scroll_frame(s, false);
             send(s.gui, GUI::InputEventType::touch_down, 100, 180);
+            auto viewport = scroll_frame(s, false);
             s.resolve();
-            viewport = scroll_frame(s, false);
             send(s.gui, GUI::InputEventType::touch_move, 100, 60);
             send(s.gui, GUI::InputEventType::pointer_move, 300, 200);
+            viewport = scroll_frame(s, false);
             s.resolve();
             CHECK(nearly_equal(scroll_y(s, viewport), 120));
             CHECK(!s.gui->get_interaction_state(22).clicked);
@@ -275,32 +275,32 @@ namespace
             for(const auto& event : s.gui->get_delivered_input_events(22))
                 canceled |= event.type == GUI::InputEventType::touch_cancel;
             CHECK(canceled);
-            viewport = scroll_frame(s, false);
             send(s.gui, GUI::InputEventType::touch_up, 100, 60);
+            viewport = scroll_frame(s, false);
             s.resolve();
             CHECK(nearly_equal(scroll_y(s, viewport), 120));
             CHECK(!s.gui->get_interaction_state(22).clicked);
 
             Surface slider(mode);
             f32 value = 0.5f;
-            scroll_frame(slider, true, &value);
             send(slider.gui, GUI::InputEventType::touch_down, 100, 20);
+            scroll_frame(slider, true, &value);
             slider.resolve();
-            viewport = scroll_frame(slider, true, &value);
             send(slider.gui, GUI::InputEventType::touch_move, 200, 20);
+            viewport = scroll_frame(slider, true, &value);
             slider.resolve();
             CHECK(value > 0.5f && nearly_equal(scroll_y(slider, viewport), 0));
-            scroll_frame(slider, true, &value);
             send(slider.gui, GUI::InputEventType::touch_cancel, 200, 20);
+            scroll_frame(slider, true, &value);
             slider.resolve();
 
             Surface vertical(mode);
             value = 0.5f;
-            scroll_frame(vertical, true, &value);
             send(vertical.gui, GUI::InputEventType::touch_down, 100, 20);
+            scroll_frame(vertical, true, &value);
             vertical.resolve();
-            viewport = scroll_frame(vertical, true, &value);
             send(vertical.gui, GUI::InputEventType::touch_move, 100, -80);
+            viewport = scroll_frame(vertical, true, &value);
             vertical.resolve();
             CHECK(nearly_equal(scroll_y(vertical, viewport), 100));
             GUI::TouchState state;
@@ -314,12 +314,17 @@ namespace
         Surface s;
         bool checked = false, toggled = false;
         i32 radio = 0;
-        s.begin();
-        EditorGUI::checkbox(s.gui, 30, "Check", &checked, control());
-        EditorGUI::toggle_switch(s.gui, 31, "Toggle", &toggled, control());
-        EditorGUI::radio_button(s.gui, 32, "Radio", &radio, 3, control());
-        s.layout();
+        auto choices = [&]()
+        {
+            s.begin();
+            EditorGUI::checkbox(s.gui, 30, "Check", &checked, control());
+            EditorGUI::toggle_switch(s.gui, 31, "Toggle", &toggled, control());
+            EditorGUI::radio_button(s.gui, 32, "Radio", &radio, 3, control());
+            s.layout();
+        };
+        choices();
         s.tap_item(30); s.tap_item(31); s.tap_item(32);
+        choices();
         s.resolve();
         CHECK(checked && toggled && radio == 3);
 
@@ -331,22 +336,22 @@ namespace
             EditorGUI::slider_float(s.gui, 41, &second, 0, 1, control());
             s.layout();
         };
-        sliders();
         send(s.gui, GUI::InputEventType::touch_down, 80, 20, 1);
         send(s.gui, GUI::InputEventType::touch_down, 120, 60, 2);
-        s.resolve();
         sliders();
+        s.resolve();
         send(s.gui, GUI::InputEventType::touch_move, 240, 20, 1);
         send(s.gui, GUI::InputEventType::touch_move, 320, 60, 2);
         send(s.gui, GUI::InputEventType::pointer_down, 40, 20);
         send(s.gui, GUI::InputEventType::pointer_move, 10, 20);
+        sliders();
         s.resolve();
         CHECK(nearly_equal(first, 0.6f) && nearly_equal(second, 0.8f));
         CHECK(s.gui->is_pointer_button_down(GUI::PointerButton::left));
-        sliders();
         send(s.gui, GUI::InputEventType::touch_up, 240, 20, 1);
         send(s.gui, GUI::InputEventType::touch_cancel, 320, 60, 2);
         send(s.gui, GUI::InputEventType::pointer_up, 10, 20);
+        sliders();
         s.resolve();
         CHECK(nearly_equal(first, 0.6f) && nearly_equal(second, 0.8f));
         return true;
@@ -366,21 +371,21 @@ namespace
             EditorGUI::input_text(s.gui, 51, text, control());
             s.layout();
         };
-        form();
         send(s.gui, GUI::InputEventType::touch_down, 100, 20);
-        s.resolve();
         form();
+        s.resolve();
         send(s.gui, GUI::InputEventType::touch_move, 130, 20);
         send(s.gui, GUI::InputEventType::pointer_move, 390, 20);
+        form();
         s.resolve();
         CHECK(nearly_equal(number, 40));
-        form();
         send(s.gui, GUI::InputEventType::touch_cancel, 130, 20);
         tap(s.gui, 10, 60, 2);
         GUI::InputEvent typed;
         typed.type = GUI::InputEventType::text_utf8;
         typed.text = "X";
         s.gui->add_input_event(typed);
+        form();
         s.resolve();
         CHECK(s.gui->focused_element() == 51);
         CHECK(text.find('X') != String::npos);
@@ -409,10 +414,11 @@ namespace
             if(element.debug_name == Name("Table Column Splitter")) splitter = s.center(element.id);
         CHECK(splitter.x > 0);
         send(s.gui, GUI::InputEventType::touch_down, splitter.x, splitter.y, 3);
-        s.resolve();
         table();
+        s.resolve();
         send(s.gui, GUI::InputEventType::touch_move, splitter.x + 40, splitter.y, 3);
         send(s.gui, GUI::InputEventType::pointer_move, 10, 10);
+        table();
         s.resolve();
         CHECK(nearly_equal(s.gui->find_element(61)->layout_result.rect.width, initial_width + 40));
         return true;
@@ -442,11 +448,11 @@ namespace
             EditorGUI::end_scroll_view(s.gui);
             s.layout();
         };
-        build();
         send(s.gui, GUI::InputEventType::touch_down, 50, 50);
-        s.resolve();
         build();
+        s.resolve();
         send(s.gui, GUI::InputEventType::touch_move, 50, -50);
+        build();
         s.resolve();
         GUI::TouchState touch;
         CHECK(s.gui->get_touch_state(7, 1, touch) && touch.captured_element == 70);
@@ -467,6 +473,7 @@ namespace
         };
         build_color();
         color.tap_item(80);
+        build_color();
         color.resolve();
         build_color();
         GUI::id_t picker = named_element(color, "Color Picker");
@@ -476,12 +483,13 @@ namespace
         Float2U point = center - Float2U(element->layout_result.rect.width * 0.5f - 40,
             element->layout_result.rect.height * 0.5f - 40);
         send(color.gui, GUI::InputEventType::touch_down, point.x, point.y);
+        build_color();
         color.resolve();
         CHECK(!nearly_equal(rgba[0], 1) || !nearly_equal(rgba[1], 0) || !nearly_equal(rgba[2], 0));
-        build_color();
         f32 previous = rgba[0];
         send(color.gui, GUI::InputEventType::touch_move, point.x + 50, point.y + 70);
         send(color.gui, GUI::InputEventType::pointer_move, 390, 290);
+        build_color();
         color.resolve();
         CHECK(!nearly_equal(rgba[0], previous));
 
@@ -514,10 +522,11 @@ namespace
         CHECK(title != 0);
         Float2U initial = dock.center(title);
         send(dock.gui, GUI::InputEventType::touch_down, initial.x, initial.y);
-        dock.resolve();
         build_dock();
+        dock.resolve();
         send(dock.gui, GUI::InputEventType::touch_move, initial.x + 50, initial.y + 20);
         send(dock.gui, GUI::InputEventType::pointer_move, 0, 0);
+        build_dock();
         dock.resolve();
         Float2U moved = dock.center(title);
         CHECK(nearly_equal(moved.x, initial.x + 50) && nearly_equal(moved.y, initial.y + 20));
@@ -550,9 +559,10 @@ namespace
         build();
         Float2U first = s.center(101), second = s.center(102);
         send(s.gui, GUI::InputEventType::pointer_move, first.x, first.y);
-        s.resolve();
         build();
+        s.resolve();
         tap(s.gui, second.x, second.y);
+        build();
         s.resolve();
         build();
         CHECK(!first_open && second_open);
@@ -569,7 +579,6 @@ namespace
         CHECK(succeeded(result));
         Ref<Window::IWindow> window = result.get();
         Surface s;
-        buttons(s);
         auto down = new_object<Window::WindowTouchDownEvent>();
         down->window = window; down->device_id = 17; down->id = 91; down->x = 20; down->y = 20;
         CHECK(GUIWindow::handle_window_event(down.object(), window, s.gui));
@@ -579,6 +588,9 @@ namespace
         auto cancel = new_object<Window::WindowTouchCancelEvent>();
         cancel->window = window; cancel->device_id = 17; cancel->id = 91;
         CHECK(GUIWindow::handle_window_event(cancel.object(), window, s.gui));
+        CHECK(s.gui->get_input_events().empty());
+        CHECK(s.gui->get_redraw_request().type == GUI::RedrawRequestType::none);
+        buttons(s);
         auto events = s.gui->get_input_events();
         CHECK(events.size() == 3);
         CHECK(events[0].type == GUI::InputEventType::touch_down);
@@ -588,6 +600,45 @@ namespace
         s.resolve();
         CHECK(!s.gui->is_pointer_button_down(GUI::PointerButton::left));
         CHECK(s.gui->captured_element() == 0);
+
+        // The installed handler must preserve order with direct submissions without an adapter flush.
+        GUIWindow::GUIWindowInputAdapter adapter;
+        adapter.window = window;
+        adapter.gui = s.gui;
+        auto key = new_object<Window::WindowKeyDownEvent>();
+        key->window = window;
+        key->key = KeyCode::tab;
+        s.gui->request_redraw(0.5);
+        // The application receives the original event and can schedule a frame independently.
+        void(*previous_handler)(object_t, void*) = nullptr;
+        void* previous_userdata = nullptr;
+        Window::get_event_handler(&previous_handler, &previous_userdata);
+        object_t forwarded = nullptr;
+        Window::set_event_handler([](object_t event, void* userdata)
+        {
+            *(object_t*)userdata = event;
+        }, &forwarded);
+        GUIWindow::install_window_event_handler(&adapter);
+        void(*handler)(object_t, void*) = nullptr;
+        void* userdata = nullptr;
+        Window::get_event_handler(&handler, &userdata);
+        handler(key.object(), userdata);
+        GUIWindow::uninstall_window_event_handler(&adapter);
+        Window::set_event_handler(previous_handler, previous_userdata);
+        CHECK(forwarded == key.object());
+        CHECK(s.gui->get_redraw_request().type == GUI::RedrawRequestType::timed);
+        CHECK(s.gui->get_redraw_request().delay == 0.5);
+        GUI::InputEvent direct;
+        direct.type = GUI::InputEventType::text_utf8;
+        direct.text = "direct";
+        s.gui->add_input_event(direct);
+        CHECK(s.gui->get_input_events()[0].type == GUI::InputEventType::touch_down);
+        buttons(s);
+        events = s.gui->get_input_events();
+        CHECK(events.size() == 3);
+        CHECK(events[0].type == GUI::InputEventType::key_down && events[0].key == KeyCode::tab);
+        CHECK(events[1].type == GUI::InputEventType::navigation_move);
+        CHECK(events[2].type == GUI::InputEventType::text_utf8 && events[2].text.compare("direct") == 0);
         window->close();
         return true;
     }

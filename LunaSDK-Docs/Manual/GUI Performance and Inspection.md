@@ -24,9 +24,14 @@ snapshot or requested downsample chain. Filtered-pixel and temporary-byte counte
 chain and use the target-derived intermediate format size.
 
 Performance counters are operational telemetry and remain available in every build.
+Their system-clock samples measure operation cost only. GUI behavioral timing uses the host-supplied
+`FrameDesc::time`. The host schedules frames using `IContext::get_redraw_request`, system events and application
+work. Performance counters do not affect either decision. See [[GUI On-demand Redrawing]].
 
 ### Direct inspection
-`IContext::get_elements`, `IContext::get_layers`, `IContext::get_input_events` and `IContext::get_data_scope_stack` return read-only spans into context-owned arrays. `IContext::get_styles` returns a const reference to the named style store. These values are views, not snapshots, and are invalidated by the corresponding collection mutation.
+`IContext::get_elements`, `IContext::get_layers` and `IContext::get_data_scope_stack` return read-only spans into context-owned arrays. `IContext::get_styles` returns a const reference to the named style store. Mutating the corresponding collection invalidates its views.
+
+`IContext::get_input_events` and `PerformanceCounters::input_event_count` describe the batch taken at the latest `begin_frame`. The input span remains valid until the next `begin_frame` or context destruction. Later submissions go into a separate pending buffer. See [[GUI Input and Interaction]].
 
 Tools should read the spans without mutating the tree. A tool that builds its own panel into the inspected context must first copy the small amount of presentation data it needs, then add the panel elements. Callback pointers and userdata may be inspected for presence and identity, but their package-owned semantics are not discoverable by GUI.
 

@@ -121,7 +121,10 @@ namespace
             target.color_clear_value = Float4U(0.25f, 0.5f, 0.75f, 1.0f);
             target.color_final_state =
                 RHI::TextureStateFlag::shader_read_ps;
+            context->request_redraw(0.75);
             luexp(app.renderer->render(context, app.cmdbuf, target));
+            luassert_always(context->get_redraw_request().type == GUI::RedrawRequestType::timed);
+            luassert_always(context->get_redraw_request().delay == 0.75);
             GUI::RendererPerformanceCounters counters =
                 app.renderer->get_performance_counters();
             luexp(app.cmdbuf->submit({}, {}, true));
@@ -521,8 +524,8 @@ namespace
                 frame.render_size = fb_sz;
                 frame.delta_time = 1.0f / 60.0f;
                 app.sheet.animation_time += frame.delta_time;
-                app.gui->begin_frame(frame);
                 GUIWindow::update_input(&input_adapter);
+                app.gui->begin_frame(frame);
                 bool z_down = app.gui->is_key_down(KeyCode::z);
                 bool x_down = app.gui->is_key_down(KeyCode::x);
                 bool test_text_input_focused = app.gui->focused_element() == GUITest::ID_IME_INPUT;

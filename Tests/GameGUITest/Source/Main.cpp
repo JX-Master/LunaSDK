@@ -203,7 +203,6 @@ namespace
         Ref<GUI::IContext> gui = GUI::new_context();
         GUI::FrameDesc frame;
         frame.logical_size = Float2U(200.0f, 100.0f);
-        gui->begin_frame(frame);
         GUI::InputEvent enter;
         enter.type = GUI::InputEventType::pointer_enter;
         enter.position = Float2U(10.0f, 10.0f);
@@ -214,6 +213,7 @@ namespace
         GUI::InputEvent up = enter;
         up.type = GUI::InputEventType::pointer_up;
         gui->add_input_event(up);
+        gui->begin_frame(frame);
         gui->push_layer(1);
         auto root = instance->build(gui);
         gui->pop_layer();

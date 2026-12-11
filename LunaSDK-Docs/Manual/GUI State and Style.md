@@ -26,6 +26,11 @@ This combines the owner ID with the boxed state type GUID.
 3. `context`: kept until `clear_state` or the owning context is destroyed.
 4. `persistent`: reserved for future persistent storage semantics.
 
+These lifetimes count GUI updates, not elapsed time. An idle interval does not advance the context generation or
+expire state. `next_frame` state only needs refreshing on actual updates. Mutating a boxed state through a pointer
+does not notify GUI. Controls can call `request_redraw` for internal changes. The host schedules updates directly
+when application data changes. See [[GUI On-demand Redrawing]].
+
 ### Style
 `GUI::Style` is a named set of entries and an optional parent style. Entries can:
 

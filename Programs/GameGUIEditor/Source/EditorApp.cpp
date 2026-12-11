@@ -63,8 +63,8 @@ namespace Luna
                         frame.logical_size = Float2U((f32)logical_size.x, (f32)logical_size.y);
                         frame.render_size = framebuffer_size;
                         frame.delta_time = 1.0f / 60.0f;
-                        gui->begin_frame(frame);
                         GUIWindow::update_input(&input_adapter);
+                        gui->begin_frame(frame);
                         gui->push_layer(gui->make_id("editor.root.layer"));
                         UIHandles handles;
                         GUI::ElementHandle root = build_editor(handles);

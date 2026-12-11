@@ -80,7 +80,7 @@ namespace Luna
             u64 device_id = 0;
             id_t element = 0;
             Float2U position = Float2U(0.0f);
-            f32 time = -1000.0f;
+            f64 time = -1000.0;
         };
 
         struct [[Luna::struct("{FA7AB346-9939-47ED-8506-6B4D5F9C5F4C}")]] Context : IContext
@@ -89,6 +89,7 @@ namespace Luna
             lutsassert_lock();
 
             FrameDesc m_frame_desc;
+            RedrawRequest m_redraw_request;
             Vector<Layer> m_layers;
             Vector<Element> m_elements;
             Vector<LayoutCallbackConfig> m_layout_callback_configs;
@@ -103,6 +104,7 @@ namespace Luna
             Vector<f32> m_recorded_sdf_color_floats;
             Vector<f32> m_sdf_shape_floats;
             Vector<f32> m_sdf_color_floats;
+            Vector<InputEvent> m_pending_input_events;
             Vector<InputEvent> m_input_events;
             Vector<u32> m_layer_stack;
             Vector<u32> m_element_stack;
@@ -128,8 +130,7 @@ namespace Luna
             Float2U m_pointer_position = Float2U(0.0f);
             Float2U m_pointer_delta = Float2U(0.0f);
             Float2U m_last_clicked_position = Float2U(0.0f);
-            f32 m_elapsed_time = 0.0f;
-            f32 m_last_clicked_time = -1000.0f;
+            f64 m_last_clicked_time = -1000.0;
             bool m_pointer_inside = false;
             bool m_pointer_down[5] = {};
             bool m_key_down[256] = {};
@@ -148,6 +149,8 @@ namespace Luna
             PerformanceCounters m_counters;
 
             virtual void begin_frame(const FrameDesc& desc) override;
+            virtual void request_redraw(f64 delay = 0.0) override;
+            virtual RedrawRequest get_redraw_request() const override;
             virtual u32 get_generation() const override;
             virtual FrameDesc get_frame_desc() const override;
             virtual Float2U get_pointer_position() const override;
@@ -268,6 +271,7 @@ namespace Luna
                 paint_order_id_t paint_order_id, paint_order_id_t& max_paint_order_id,
                 bool& has_output);
             void reset_generated_draw_commands();
+            void invalidate_draw_commands();
             RV invoke_draw_callback(u32 layer_index, u32 element_index, DrawPhase phase,
                 paint_order_id_t paint_order_id, paint_order_id_t first_barrier_paint_order_id,
                 paint_order_id_t& max_paint_order_id, bool& has_output, bool& has_barrier);

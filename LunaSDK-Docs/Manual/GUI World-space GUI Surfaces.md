@@ -36,8 +36,8 @@ format and owns the compatible pass. A typical world panel enables `less_equal` 
 writes.
 
 ### Host input mapping
-The host chooses the world surface hit by a pointer ray and maps the hit into surface-local coordinates. It then feeds
-ordinary `InputEvent` records to that surface's context. One context per independently placed surface is recommended.
+The host chooses the world surface hit by a pointer ray and maps the hit into surface-local coordinates. It submits
+ordinary `InputEvent` records to that surface's context before `begin_frame`. One context per independently placed surface is recommended.
 
 ## Programming guide
 ### 1. Build the context in logical coordinates
@@ -49,6 +49,8 @@ GUI::FrameDesc frame;
 frame.logical_size = Float2U(1024.0f, 576.0f);
 frame.render_size = scene_render_size;
 frame.delta_time = delta_time;
+frame.time = monotonic_seconds;
+// Submit mapped input for this surface before starting the frame.
 context->begin_frame(frame);
 ```
 
@@ -100,6 +102,7 @@ both have `sample_count` equal to `1`, and their extents must match. If backdrop
 pass, GUI preserves depth/stencil contents and loads them again before continuing.
 
 ### 5. Map pointer rays
+Run this step before the `begin_frame` that should process the event. Submitting it after the frame has started defers it until the next update.
 
 ```cpp
 GUI::SurfaceRayHit hit;

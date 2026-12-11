@@ -106,8 +106,13 @@ namespace Luna
         void Context::begin_frame(const FrameDesc& desc)
         {
             lutsassert();
+            lucheck_msg(desc.time >= 0.0 && desc.time <= F64_MAX && desc.time >= m_frame_desc.time,
+                "GUI frame time must be finite, nonnegative and monotonically nondecreasing.");
+            m_redraw_request = RedrawRequest();
+            // Freeze this batch before cleanup can invoke callbacks that submit more input.
+            m_input_events.swap(m_pending_input_events);
+            m_pending_input_events.clear();
             ++m_generation;
-            m_elapsed_time += max(desc.delta_time, 0.0f);
             m_frame_desc = desc;
             u64 gc_begin = get_ticks();
             gc_states();
@@ -126,7 +131,6 @@ namespace Luna
             m_recorded_sdf_color_floats.clear();
             m_sdf_shape_floats.clear();
             m_sdf_color_floats.clear();
-            m_input_events.clear();
             m_pointer_delta = Float2U(0.0f);
             m_layer_stack.clear();
             m_element_stack.clear();
@@ -149,6 +153,39 @@ namespace Luna
             m_counters = PerformanceCounters();
             m_counters.frame_generation = m_generation;
             m_counters.state_gc_ms = perf_elapsed_ms(gc_begin, gc_end);
+        }
+
+        void Context::request_redraw(f64 delay)
+        {
+            lutsassert();
+            lucheck_msg(delay >= -F64_MAX && delay <= F64_MAX, "GUI redraw delay must be finite.");
+            if(delay <= 0.0)
+            {
+                m_redraw_request.type = RedrawRequestType::immediate;
+                m_redraw_request.delay = 0.0;
+            }
+            else if(m_redraw_request.type == RedrawRequestType::none ||
+                (m_redraw_request.type == RedrawRequestType::timed && delay < m_redraw_request.delay))
+            {
+                m_redraw_request.type = RedrawRequestType::timed;
+                m_redraw_request.delay = delay;
+            }
+        }
+
+        RedrawRequest Context::get_redraw_request() const
+        {
+            lutsassert();
+            return m_redraw_request;
+        }
+
+        void Context::invalidate_draw_commands()
+        {
+            // Build-time changes are consumed by this update's first generation pass.
+            if(m_draw_commands_generated || m_generating_draw_commands)
+            {
+                request_redraw();
+            }
+            m_draw_commands_generated = false;
         }
 
         u32 Context::get_generation() const
@@ -204,13 +241,14 @@ namespace Luna
         void Context::add_input_event(const InputEvent& event)
         {
             lutsassert();
-            m_input_events.push_back(event);
+            m_pending_input_events.push_back(event);
         }
 
         void Context::add_input_events(Span<const InputEvent> events)
         {
             lutsassert();
-            m_input_events.insert(m_input_events.end(), events.begin(), events.end());
+            if(events.empty()) return;
+            m_pending_input_events.insert(m_pending_input_events.end(), events);
         }
 
         Span<const InputEvent> Context::get_input_events() const
@@ -233,7 +271,7 @@ namespace Luna
             m_layers.push_back(move(layer));
             m_layer_draw_operations.push_back(Vector<DrawOperation>());
             m_layer_stack.push_back((u32)m_layers.size() - 1);
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
         }
 
         void Context::pop_layer()
@@ -259,7 +297,7 @@ namespace Luna
                 if(layer.id == id)
                 {
                     layer.screen_position = screen_position;
-                    m_draw_commands_generated = false;
+                    invalidate_draw_commands();
                     return true;
                 }
             }
@@ -306,7 +344,7 @@ namespace Luna
                 if(layer_index == source) layer_index = destination;
                 else if(layer_index > source) --layer_index;
             }
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             return true;
         }
 
@@ -403,7 +441,7 @@ namespace Luna
             m_element_indices.insert(make_pair(id, index));
             m_element_stack.push_back(index);
             m_layer_draw_operations[layer_index].push_back(DrawOperation { DrawOperationType::begin_element, index });
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             return ElementHandle { id, index, m_generation };
         }
 
@@ -416,7 +454,7 @@ namespace Luna
             u32 layer_index = m_elements[element_index].layer;
             m_layer_draw_operations[layer_index].push_back(DrawOperation { DrawOperationType::end_element, element_index });
             m_element_stack.pop_back();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
         }
 
         Element* Context::mutable_element(const ElementHandle& element)
@@ -435,7 +473,7 @@ namespace Luna
             if(Element* e = mutable_element(element))
             {
                 e->layout = config;
-                m_draw_commands_generated = false;
+                invalidate_draw_commands();
             }
         }
 
@@ -456,7 +494,7 @@ namespace Luna
             {
                 m_layout_callback_configs[e->layout_callback_config] = config;
             }
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
         }
 
         LayoutCallbackConfig Context::get_layout_callback_config(const ElementHandle& element) const
@@ -480,7 +518,7 @@ namespace Luna
             if(Element* e = mutable_element(element))
             {
                 e->layout_result = result;
-                m_draw_commands_generated = false;
+                invalidate_draw_commands();
             }
         }
 
@@ -648,7 +686,7 @@ namespace Luna
             if(Element* e = mutable_element(element))
             {
                 e->interactable = interactable;
-                m_draw_commands_generated = false;
+                invalidate_draw_commands();
             }
         }
 
@@ -669,7 +707,7 @@ namespace Luna
             {
                 m_navigation_configs[e->navigation_config] = navigation;
             }
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
         }
 
         NavigationConfig Context::get_navigation_config(const ElementHandle& element) const
@@ -704,7 +742,7 @@ namespace Luna
             {
                 m_hit_test_configs[e->hit_test_config] = hit_test;
             }
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
         }
 
         ElementHitTestConfig Context::get_hit_test_config(const ElementHandle& element) const
@@ -728,7 +766,7 @@ namespace Luna
             if(Element* e = mutable_element(element))
             {
                 e->style = style;
-                m_draw_commands_generated = false;
+                invalidate_draw_commands();
             }
         }
 
@@ -786,7 +824,7 @@ namespace Luna
                 m_paint_configs.push_back(ElementPaintConfig());
             }
             m_paint_configs[e->draw_config].draw = config;
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
         }
 
         DrawConfig Context::get_draw_config(const ElementHandle& element) const
@@ -886,7 +924,7 @@ namespace Luna
             };
             paint.before_children = copy_effects(before_effects);
             paint.after_children = copy_effects(after_effects);
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             return ok;
         }
 
@@ -930,7 +968,7 @@ namespace Luna
             if(Element* e = mutable_element(element))
             {
                 e->child_paint_order_mode = mode;
-                m_draw_commands_generated = false;
+                invalidate_draw_commands();
             }
         }
 
@@ -954,7 +992,7 @@ namespace Luna
             {
                 m_backdrop_blur_captures[e->backdrop_blur_capture] = desc;
             }
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
         }
 
         BackdropBlurCaptureDesc Context::get_backdrop_blur_capture(
@@ -992,7 +1030,7 @@ namespace Luna
             program.floats.first_float = append_sdf_program_floats(destination, floats);
             if(!m_generating_draw_commands)
             {
-                m_draw_commands_generated = false;
+                invalidate_draw_commands();
             }
             return program;
         }
@@ -1008,7 +1046,7 @@ namespace Luna
             program.floats.first_float = append_sdf_program_floats(destination, floats);
             if(!m_generating_draw_commands)
             {
-                m_draw_commands_generated = false;
+                invalidate_draw_commands();
             }
             return program;
         }
@@ -1201,6 +1239,7 @@ namespace Luna
 
             auto finish_generation_failure = [&](ResultCode error) -> RV
             {
+                request_redraw();
                 m_generating_draw_commands = false;
                 m_draw_generation_layer = INVALID_LAYER;
                 m_draw_generation_element = INVALID_ELEMENT;
@@ -1508,6 +1547,7 @@ namespace Luna
             resource.font = font;
             resource.font_index = font_index;
             m_fonts.insert(make_pair(id, move(resource)));
+            invalidate_draw_commands();
             return ok;
         }
 
@@ -1842,7 +1882,7 @@ namespace Luna
         void Context::focus_element(id_t id)
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             if(!id)
             {
                 m_focused_element = 0;
@@ -1864,7 +1904,7 @@ namespace Luna
         void Context::capture_pointer(id_t id)
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             if(!id)
             {
                 m_pointer_capture_element = 0;
@@ -1883,7 +1923,7 @@ namespace Luna
         void Context::release_pointer_capture(id_t id)
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             if(!id || m_pointer_capture_element == id)
             {
                 m_pointer_capture_element = 0;
@@ -2034,7 +2074,7 @@ namespace Luna
         bool Context::navigate_default(const NavigationRequest& request)
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             switch(request.event_type)
             {
             case InputEventType::navigation_dpad:
@@ -2101,7 +2141,7 @@ namespace Luna
         void Context::route_input()
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             u64 route_begin = get_ticks();
             m_input_deliveries.clear();
             m_routed_input_deliveries.clear();
@@ -2334,7 +2374,7 @@ namespace Luna
                         }
                         id_t clicked_representative = 0;
                         id_t previous_clicked_element = m_last_clicked_element;
-                        f32 previous_clicked_time = m_last_clicked_time;
+                        f64 previous_clicked_time = m_last_clicked_time;
                         Float2U previous_clicked_position = m_last_clicked_position;
                         for(id_t active : m_active_elements)
                         {
@@ -2346,11 +2386,11 @@ namespace Luna
                                 state.clicked = true;
                                 f32 click_dx = m_pointer_position.x - previous_clicked_position.x;
                                 f32 click_dy = m_pointer_position.y - previous_clicked_position.y;
-                                constexpr f32 DOUBLE_CLICK_MAX_INTERVAL = 0.35f;
+                                constexpr f64 DOUBLE_CLICK_MAX_INTERVAL = 0.35;
                                 constexpr f32 DOUBLE_CLICK_MAX_DISTANCE = 6.0f;
                                 state.double_clicked =
                                     previous_clicked_element == active &&
-                                    (m_elapsed_time - previous_clicked_time) <= DOUBLE_CLICK_MAX_INTERVAL &&
+                                    (m_frame_desc.time - previous_clicked_time) <= DOUBLE_CLICK_MAX_INTERVAL &&
                                     (click_dx * click_dx + click_dy * click_dy) <= DOUBLE_CLICK_MAX_DISTANCE * DOUBLE_CLICK_MAX_DISTANCE;
                                 state.clicked_screen_position = m_pointer_position;
                                 if(active_element->layer < m_layers.size())
@@ -2367,7 +2407,7 @@ namespace Luna
                         if(clicked_representative)
                         {
                             m_last_clicked_element = clicked_representative;
-                            m_last_clicked_time = m_elapsed_time;
+                            m_last_clicked_time = m_frame_desc.time;
                             m_last_clicked_position = m_pointer_position;
                         }
                         m_pointer_capture_element = 0;
@@ -2581,7 +2621,7 @@ namespace Luna
         RV Context::set_state(id_t id, object_t data, StateLifetime lifetime)
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             StateRecord record;
             record.data = data;
             record.lifetime = lifetime;
@@ -2601,7 +2641,7 @@ namespace Luna
         void Context::clear_state(id_t id)
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             m_states.erase(id);
         }
 
@@ -2619,7 +2659,7 @@ namespace Luna
         void Context::define_style(const Name& name, const Name& parent)
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             Style& style = get_or_create_style(name);
             if(!parent.empty())
             {
@@ -2630,14 +2670,14 @@ namespace Luna
         void Context::set_style_parent(const Name& name, const Name& parent)
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             get_or_create_style(name).parent = parent;
         }
 
         void Context::set_style_value(const Name& style_name, const Name& entry, const StyleValue& value)
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             StyleEntry style_entry;
             style_entry.mode = StyleEntryMode::set;
             style_entry.value = value;
@@ -2656,7 +2696,7 @@ namespace Luna
         void Context::inherit_style_entry(const Name& style_name, const Name& entry)
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             Style& style = get_or_create_style(style_name);
             style.entries.erase(entry);
         }
@@ -2664,7 +2704,7 @@ namespace Luna
         void Context::unset_style_entry(const Name& style_name, const Name& entry)
         {
             lutsassert();
-            m_draw_commands_generated = false;
+            invalidate_draw_commands();
             StyleEntry style_entry;
             style_entry.mode = StyleEntryMode::unset;
             Style& style = get_or_create_style(style_name);

@@ -85,8 +85,37 @@ namespace Luna
             //! The size of the render target in physical pixels.
             //! @remark This normally matches the extent of the color texture supplied to @ref IRenderer::render.
             UInt2U render_size = UInt2U(0, 0);
-            //! The elapsed time since the previous frame, in seconds.
+            //! Host-supplied elapsed time metadata for higher-level GUI packages, in seconds.
+            //! @remark GUI itself uses @ref time for elapsed-time decisions. Hosts should keep this value consistent
+            //! with successive timestamps unless a higher-level package explicitly requires a clamped animation step.
             f32 delta_time = 1.0f / 60.0f;
+            //! Monotonic host time of this update, in seconds.
+            //! @remark Must be finite, nonnegative and nondecreasing across @ref IContext::begin_frame calls, using
+            //! one epoch for the context lifetime. Equal values freeze time. GUI never substitutes system time or
+            //! accumulates @ref delta_time. The host must advance this value even after a long idle interval.
+            f64 time = 0.0;
+        };
+
+        //! Identifies when a GUI context requests its next update and redraw.
+        enum class RedrawRequestType : u8
+        {
+            //! No further update is requested by the GUI.
+            none,
+            //! Update again without an idle wait.
+            immediate,
+            //! Update when the frame-relative delay expires.
+            timed
+        };
+
+        //! Aggregated redraw requirement for the current GUI update.
+        struct RedrawRequest
+        {
+            //! The winning request type.
+            RedrawRequestType type = RedrawRequestType::none;
+            //! Delay in seconds relative to the current @ref FrameDesc::time; meaningful only for timed requests.
+            //! @remark The deadline is `frame.time + delay`. Querying does not sample a clock or reduce this value.
+            //! Subtract time already spent in the update before waiting.
+            f64 delay = 0.0;
         };
 
         //! Describes one font registered in a GUI context.

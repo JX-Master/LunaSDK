@@ -19,6 +19,20 @@ Composite protocols such as drag-drop also belong to high-level packages. They c
 
 Keyboard keys use `Luna::KeyCode` from Runtime. GUI does not define another key enum.
 
+### Input batch
+Each context accepts events on its owning thread through `add_input_event` and `add_input_events`. The context copies events in submission order. Both calls preserve the GUI redraw summary. The host schedules a frame when it receives input, even if `get_redraw_request()` returns `none` or a future deadline. See [[GUI On-demand Redrawing]].
+
+At the start of `begin_frame`, the context takes the pending events as the current frame's batch and empties the pending buffer. The batch stays available through `get_input_events()` until the next `begin_frame`. The first frame can receive input collected before it starts. A frame with no new input gets an empty batch.
+
+| Submission time | Frame that receives the event |
+| --- | --- |
+| Before `begin_frame` for frame N | N |
+| During construction or layout of frame N, even before routing | N + 1 |
+| During routing, interaction resolution or drawing of frame N | N + 1 |
+| After rendering frame N and before the next `begin_frame` | N + 1 |
+
+The frame boundary selects events. Hit testing and element delivery happen later in `route_input`, once the current layout is available. No explicit end-frame call is needed.
+
 `device_id` and `pointer_id` identify the shared mouse pointer stream. Independent touch events use `(device_id, touch_id)` and maintain contact-specific positions, movement, targets and captures. Touch routing never changes mouse position, hover, button, capture or click-history state. See [[Independent Touch Input]] for Window integration, touch cancellation and directional gesture ownership.
 
 ### Interactable
@@ -79,7 +93,24 @@ For a batch:
 context->add_input_events(Span<const GUI::InputEvent>(events.data(), events.size()));
 ```
 
-Call these after `begin_frame` and before `route_input`.
+Submit input before the `begin_frame` that should receive it. Use either individual calls or batches. A later submission leaves the current input span and generated commands intact. The application must schedule the update that will process it.
+
+### Window-backed input
+The installed `GUIWindowInputAdapter` and the manual `GUIWindow::handle_window_event` path translate and submit events directly to the context. Select one path for each window and context pair to avoid duplicate delivery. A key that also produces a navigation event contributes the key first, followed by its navigation event.
+
+For manual translation, a `true` return from `handle_window_event` tells the host that input was queued. With the installed adapter, the application's previous handler receives the original event by default. Use that handler to schedule the frame. Neither path calls `request_redraw` for input.
+
+When an update is due, call `GUIWindow::update_input` immediately before `begin_frame` to sample the pointer and install clipboard callbacks. The adapter has no input buffer to flush. If input arrives while a callback is running, it remains pending until the next frame.
+
+```cpp
+// The installed adapter targets context. The host has already processed window events.
+GUIWindow::update_input(&adapter);
+context->begin_frame(frame);
+// Build elements and apply layout here.
+context->route_input();
+// Resolve package interactions before synchronizing text input.
+luexp(GUIWindow::update_text_input(&adapter));
+```
 
 ### Attach interactable data
 ```cpp
@@ -101,12 +132,12 @@ context->route_input();
 Input routing depends on layout results. Route after layout, not before it.
 
 ### Input routing algorithm
-`route_input` consumes the queued input events in submission order and updates the context interaction state for the current frame. The current implementation follows this outline:
+`route_input` processes the current batch in submission order and updates interaction state. Call it once after layout. It leaves the raw batch available to higher-level packages and inspection tools.
 
 1. Clear delivered-event buffers and transient interaction flags such as `hovered`, `clicked`, `double_clicked` and subtree flags.
 2. Remove interaction records whose elements no longer exist in the current element tree.
 3. Clear active or focused IDs when the corresponding element was not rebuilt, became disabled or can no longer receive the requested state.
-4. Process every queued input event in order. Pointer events update pointer position, pointer delta, modifier keys and the inside-screen flag before routing.
+4. Process every event in the current batch in order. Pointer events update pointer position, pointer delta, modifier keys and the inside-screen flag before routing.
 5. Hit testing walks layers from top to bottom, then elements from newest to oldest inside each layer. An element can be hit only when its layout rectangle contains the pointer and its non-empty `clip_rect` also contains the pointer.
 6. Pointer target selection uses `hit_test`. Both `PointerHitBehavior::pass_through` and `PointerHitBehavior::target` are event targets. Pass-through targets receive events and let traversal continue; target and block stop traversal, while block receives no events.
 7. Pointer movement is delivered to every active element during a primary pointer interaction. Otherwise it is delivered to every current event target, including pass-through targets.

@@ -238,8 +238,8 @@ namespace Luna
                     frame.logical_size = Float2U((f32)logical_sz.x, (f32)logical_sz.y);
                     frame.render_size = fb_sz;
                     frame.delta_time = 1.0f / 60.0f;
-                    app.gui->begin_frame(frame);
                     GUIWindow::update_input(&input_adapter);
+                    app.gui->begin_frame(frame);
                     app.gui->push_layer(1, Float2U(0.0f));
                     GUI::ElementHandle root = app.gui->begin_element(1);
                     desc.build(app.gui, root, frame.logical_size, desc.userdata);

@@ -302,7 +302,6 @@ namespace
 
         auto apply_direction = [&](GUI::NavigationDirection direction, const c8* text)
         {
-            input = build_frame();
             GUI::InputEvent navigation_event;
             navigation_event.type = GUI::InputEventType::navigation_dpad;
             navigation_event.navigation_direction = direction;
@@ -311,6 +310,7 @@ namespace
             event.type = GUI::InputEventType::text_utf8;
             event.text = text;
             context->add_input_event(event);
+            input = build_frame();
             context->route_input();
             EditorGUI::resolve_interactions(context);
             luassert(context->focused_element() == input.id);
@@ -322,7 +322,6 @@ namespace
         apply_direction(GUI::NavigationDirection::left, "W");
         luassert(!strcmp(value.c_str(), "Y\xE7\x94\xB2X\xE4\xB9\x99WZ"));
 
-        input = build_frame();
         GUI::InputEvent home;
         home.type = GUI::InputEventType::key_down;
         home.key = KeyCode::home;
@@ -331,12 +330,12 @@ namespace
         home_text.type = GUI::InputEventType::text_utf8;
         home_text.text = "H";
         context->add_input_event(home_text);
+        input = build_frame();
         context->route_input();
         EditorGUI::resolve_interactions(context);
         luassert(context->focused_element() == input.id);
         luassert(!strcmp(value.c_str(), "Y\xE7\x94\xB2X\xE4\xB9\x99WHZ"));
 
-        input = build_frame();
         GUI::InputEvent end;
         end.type = GUI::InputEventType::key_down;
         end.key = KeyCode::end;
@@ -345,6 +344,7 @@ namespace
         end_text.type = GUI::InputEventType::text_utf8;
         end_text.text = "E";
         context->add_input_event(end_text);
+        input = build_frame();
         context->route_input();
         EditorGUI::resolve_interactions(context);
         luassert(context->focused_element() == input.id);
@@ -377,7 +377,6 @@ namespace
             return drag;
         };
 
-        GUI::ElementHandle drag = build_frame();
         GUI::InputEvent event;
         event.type = GUI::InputEventType::pointer_enter;
         event.position = Float2U(20.0f, 20.0f);
@@ -390,11 +389,10 @@ namespace
         context->add_input_event(event);
         event.type = GUI::InputEventType::pointer_up;
         context->add_input_event(event);
+        GUI::ElementHandle drag = build_frame();
         context->route_input();
         EditorGUI::resolve_interactions(context);
 
-        drag = build_frame();
-        luassert(context->get_layout_callback_config(drag).algorithm == Name("gui.input_text"));
         event = GUI::InputEvent();
         event.type = GUI::InputEventType::text_utf8;
         event.text = "42.25";
@@ -403,6 +401,8 @@ namespace
         event.type = GUI::InputEventType::key_down;
         event.key = KeyCode::enter;
         context->add_input_event(event);
+        drag = build_frame();
+        luassert(context->get_layout_callback_config(drag).algorithm == Name("gui.input_text"));
         context->route_input();
         EditorGUI::ResolveResult result = EditorGUI::resolve_interactions(context);
         luassert(result.value_changed);
@@ -670,6 +670,20 @@ namespace
                 GUI::FrameDesc frame;
                 frame.logical_size = Float2U(320.0f);
                 frame.render_size = UInt2U(640);
+                GUI::InputEvent event;
+                if(sample < 4)
+                {
+                    event.type = GUI::InputEventType::pointer_down;
+                    event.position = Float2U(10.0f);
+                    if(sample == 0) event.position = Float2U(130.0f, 89.0f);
+                    else if(sample == 1) event.position = Float2U(150.0f, 130.0f);
+                    else if(sample == 2)
+                    {
+                        event.type = GUI::InputEventType::key_down;
+                        event.key = KeyCode::esc;
+                    }
+                    app.gui->add_input_event(event);
+                }
                 app.gui->begin_frame(frame);
                 GUI::id_t id = app.gui->make_id("popover.test");
                 EditorGUI::PopupDesc desc;
@@ -734,21 +748,7 @@ namespace
                 luexp(app.cmdbuf->reset());
                 if(sample < 4)
                 {
-                    GUI::InputEvent event;
-                    event.type = GUI::InputEventType::pointer_down;
-                    event.position = Float2U(10.0f);
-                    if(sample == 0)
-                    {
-                        event.position = Float2U(130.0f, 89.0f);
-                        luassert(!app.gui->hit_test(event.position).id);
-                    }
-                    else if(sample == 1) event.position = Float2U(150.0f, 130.0f);
-                    else if(sample == 2)
-                    {
-                        event.type = GUI::InputEventType::key_down;
-                        event.key = KeyCode::esc;
-                    }
-                    app.gui->add_input_event(event);
+                    if(sample == 0) luassert(!app.gui->hit_test(event.position).id);
                     app.gui->route_input();
                     EditorGUI::resolve_interactions(app.gui);
                     luassert(EditorGUI::is_popup_open(app.gui, id) == (sample == 1));
@@ -807,8 +807,8 @@ namespace
                 frame.logical_size = Float2U((f32)logical_size.x, (f32)logical_size.y);
                 frame.render_size = framebuffer_size;
                 frame.delta_time = 1.0f / 60.0f;
-                app.gui->begin_frame(frame);
                 GUIWindow::update_input(&input_adapter);
+                app.gui->begin_frame(frame);
                 bool verify_popup_blur = options.max_frames >= 0 &&
                     frame_index == 0 && app.state.section == 7;
                 if(verify_popup_blur)

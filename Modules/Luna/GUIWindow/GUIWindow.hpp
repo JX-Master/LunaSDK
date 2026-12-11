@@ -11,7 +11,6 @@
 #include <Luna/GUI/GUI.hpp>
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/Ref.hpp>
-#include <Luna/Runtime/Vector.hpp>
 #include <Luna/Window/Window.hpp>
 
 #ifndef LUNA_GUI_WINDOW_API
@@ -29,22 +28,22 @@ namespace Luna
             Ref<Window::IWindow> window;
             //! GUI context that receives translated events.
             Ref<GUI::IContext> gui;
-            //! Window events translated before the target GUI frame begins.
-            //! @remark Call @ref update_input after @ref GUI::IContext::begin_frame to flush these events.
-            Vector<GUI::InputEvent> pending_events;
             //! Event handler active before this adapter was installed.
             void(*next_event_handler)(object_t event, void* userdata) = nullptr;
             //! User data for @ref next_event_handler.
             void* next_event_userdata = nullptr;
-            //! Whether translated events should also be forwarded to @ref next_event_handler.
+            //! Whether to forward original events to @ref next_event_handler for application handling and scheduling.
             bool forward_events = true;
         };
 
-        //! Translates one Window event and routes it to the specified GUI context.
+        //! Translates one Window event and queues it directly in the specified GUI context.
         //! @return Returns `true` if the event is translated to a GUI input event.
+        //! @remark The next @ref GUI::IContext::begin_frame takes the submitted input. This call also works
+        //! inside a frame, in which case the event is processed in the following frame.
+        //! The host can use the return value to schedule an update. Translation does not request a GUI redraw.
         LUNA_GUI_WINDOW_API bool handle_window_event(object_t event, Window::IWindow* window, GUI::IContext* gui);
 
-        //! Installs a Window event handler that routes matching events to the adapter GUI context.
+        //! Installs a Window event handler that submits matching input directly through @ref handle_window_event.
         LUNA_GUI_WINDOW_API void install_window_event_handler(GUIWindowInputAdapter* adapter);
 
         //! Restores the event handler that was active before @ref install_window_event_handler.
@@ -59,10 +58,11 @@ namespace Luna
         LUNA_GUI_WINDOW_API RV update_text_input(GUIWindowInputAdapter* adapter);
 
         //! Synchronizes per-frame pointer state and clipboard callbacks with GUI.
-        //! @remark Call this after @ref GUI::IContext::begin_frame and before building the GUI frame.
+        //! @remark Call immediately before @ref GUI::IContext::begin_frame once an update is due.
+        //! This submits a pointer sample. Window events already queued in the context need no flushing.
         LUNA_GUI_WINDOW_API void update_input(Window::IWindow* window, GUI::IContext* gui);
 
-        //! Synchronizes per-frame adapter pointer state with GUI.
+        //! Synchronizes pointer state and clipboard callbacks immediately before @ref GUI::IContext::begin_frame.
         LUNA_GUI_WINDOW_API void update_input(GUIWindowInputAdapter* adapter);
 
         LUNA_GUI_WINDOW_API Module* module_gui_window();

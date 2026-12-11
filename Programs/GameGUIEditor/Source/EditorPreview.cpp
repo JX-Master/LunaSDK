@@ -556,8 +556,8 @@ namespace Luna
                     frame.logical_size = document.preview.viewport_size;
                     frame.render_size = document.preview.render_size;
                     frame.delta_time = 1.0f / 60.0f;
-                    document.preview.context->begin_frame(frame);
                     document.preview.context->add_input_events(input);
+                    document.preview.context->begin_frame(frame);
                     document.preview.context->push_layer(
                         document.preview.context->make_id("preview.background.layer"));
                     GUI::ElementHandle background = document.preview.context->begin_element(

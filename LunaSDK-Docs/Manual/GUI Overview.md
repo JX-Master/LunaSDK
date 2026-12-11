@@ -7,6 +7,7 @@ GUI solves the part of GUI work that is common to multiple GUI packages:
 4. Run primitive layout algorithms on element data.
 5. Generate GUI-level draw commands after layout and input, then render them through the integrated SDF and VG backends.
 6. Expose performance counters and direct read-only frame inspection.
+7. Aggregate immediate and timed redraw requirements for hosts that update on demand.
 
 GUI does not provide high-level widgets. Controls such as buttons, checkboxes, menus, sliders, color editors, dock panels and inspectors belong to a higher-level package such as `Luna::EditorGUI`. Those packages build GUI elements, attach input data, run layout helpers and install package-owned draw callbacks.
 
@@ -19,8 +20,11 @@ This split keeps GUI small and orthogonal. Applications can use only the systems
 A context is explicit. There is no global current GUI context. Pass the `IContext*` to the higher-level API or directly to GUI functions.
 
 ### Frame
-Each frame starts with `IContext::begin_frame`. The host provides a `GUI::FrameDesc` with logical surface size,
-render-target size and delta time.
+Submit input as it arrives. Each call to `IContext::begin_frame` takes all pending events for that frame.
+Events submitted during the frame wait for the next call. The host provides a `GUI::FrameDesc` with logical surface size,
+render-target size, a monotonic timestamp and optional delta-time metadata for higher-level packages. Updates may be
+separated by arbitrary intervals. `FrameDesc::time` is GUI's behavioral clock; see [[GUI On-demand Redrawing]] for
+the timestamp contract and how the host combines `get_redraw_request` with window events and application work.
 
 Logical surface coordinates use a top-left origin, X to the right and Y downward. They are the coordinates used by
 input, layers and layout. `FrameDesc::render_size` reports the corresponding render-target extent in physical pixels.
@@ -79,8 +83,8 @@ luset(renderer, GUI::new_renderer());
 ### Build one frame
 The usual frame order is:
 
-1. Begin the frame.
-2. Feed input events.
+1. Submit input events, typically while dispatching window events.
+2. Begin the frame to take the pending input batch.
 3. Push one or more layers.
 4. Build elements and attach layout, interaction and draw data.
 5. Run layout.
@@ -89,15 +93,17 @@ The usual frame order is:
 8. Reapply layout when the package reports that interaction changed layout-dependent state.
 9. Generate draw commands explicitly only when tooling needs to inspect the generated stream and Paint Order IDs.
 10. Ask the GUI renderer to compile and record the complete render plan.
+11. Read `get_redraw_request` after all update code and draw callbacks. The host can start another frame for input or application work even when GUI reports `none`.
 
 ```cpp
 GUI::FrameDesc frame;
 frame.logical_size = Float2U((f32)window_width, (f32)window_height);
 frame.render_size = UInt2U(render_width, render_height);
 frame.delta_time = delta_time;
+frame.time = monotonic_seconds;
 
-context->begin_frame(frame);
 context->add_input_events(input_events);
+context->begin_frame(frame);
 
 context->push_layer(1, Float2U(0.0f));
 GUI::ElementHandle root = context->begin_element(1);
@@ -121,6 +127,7 @@ target.color_texture = render_target;
 target.color_load_op = RHI::LoadOp::load;
 target.color_final_state = RHI::TextureStateFlag::present;
 luexp(renderer->render(context, command_buffer, target));
+GUI::RedrawRequest next_redraw = context->get_redraw_request();
 ```
 
 `IRenderer::render` calls `generate_draw_commands` when the command stream is stale. Call

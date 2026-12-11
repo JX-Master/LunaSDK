@@ -93,8 +93,8 @@ namespace
             GUI::FrameDesc desc;
             desc.logical_size = Float2U(640.0f, 640.0f);
             desc.render_size = UInt2U(1280, 1280);
-            app.gui->begin_frame(desc);
             app.gui->add_input_events(events);
+            app.gui->begin_frame(desc);
             handles = UIHandles();
             handles.document_id = document().id;
             app.gui->push_layer(app.gui->make_id("test.layer"));

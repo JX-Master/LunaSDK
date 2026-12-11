@@ -180,17 +180,6 @@ namespace Luna
             }
         }
 
-        static void append_translated_input_event(Vector<GUI::InputEvent>& events, GUI::InputEvent&& event)
-        {
-            GUI::InputEvent nav_event;
-            bool has_nav_event = make_navigation_event(event, nav_event);
-            events.push_back(move(event));
-            if(has_nav_event)
-            {
-                events.push_back(move(nav_event));
-            }
-        }
-
         LUNA_GUI_WINDOW_API bool handle_window_event(object_t event, Window::IWindow* window, GUI::IContext* gui)
         {
             if(!window || !gui) return false;
@@ -209,11 +198,7 @@ namespace Luna
         {
             auto adapter = (GUIWindowInputAdapter*)userdata;
             if(!adapter) return;
-            GUI::InputEvent ge;
-            if(translate_gui_window_event(event, adapter->window, ge))
-            {
-                append_translated_input_event(adapter->pending_events, move(ge));
-            }
+            handle_window_event(event, adapter->window, adapter->gui);
             if(adapter->forward_events && adapter->next_event_handler)
             {
                 adapter->next_event_handler(event, adapter->next_event_userdata);
@@ -309,16 +294,7 @@ namespace Luna
 
         LUNA_GUI_WINDOW_API void update_input(GUIWindowInputAdapter* adapter)
         {
-            if(adapter && adapter->gui)
-            {
-                if(!adapter->pending_events.empty())
-                {
-                    adapter->gui->add_input_events(Span<const GUI::InputEvent>(
-                        adapter->pending_events.data(), adapter->pending_events.size()));
-                    adapter->pending_events.clear();
-                }
-                update_input(adapter->window, adapter->gui);
-            }
+            if(adapter) update_input(adapter->window, adapter->gui);
         }
     }
 }

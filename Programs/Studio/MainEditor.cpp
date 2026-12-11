@@ -539,8 +539,8 @@ namespace Luna
             gui_frame.logical_size = Float2U((f32)sz.x, (f32)sz.y);
             gui_frame.render_size = framebuffer_size;
             gui_frame.delta_time = 1.0f / 60.0f;
-            m_gui->begin_frame(gui_frame);
             GUIWindow::update_input(m_window, m_gui);
+            m_gui->begin_frame(gui_frame);
 
             RectF screen_rect(0.0f, 0.0f, (f32)sz.x, (f32)sz.y);
 #if !defined(LUNA_PLATFORM_MACOS)

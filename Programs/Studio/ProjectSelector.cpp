@@ -471,9 +471,9 @@ namespace Luna
                 frame.logical_size = Float2U((f32)sz.x, (f32)sz.y);
                 frame.render_size = fb_sz;
                 frame.delta_time = 1.0f / 60.0f;
+                GUIWindow::update_input(&input_adapter);
                 gui->begin_frame(frame);
                 draw_data.clear();
-                GUIWindow::update_input(&input_adapter);
 
                 gui->push_layer(PROJECT_SELECTOR_LAYER_ID, Float2U(0.0f));
                 GUI::ElementHandle root = build_project_selector_gui(gui, frame.logical_size, new_solution_name, create_dir,

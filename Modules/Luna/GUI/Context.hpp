@@ -43,9 +43,27 @@ namespace Luna
         //! submit typeless elements and primitive draw commands.
         struct [[Luna::interface("{AB812697-F6D5-470B-B779-1EAD09F2723E}")]] IContext : virtual Interface
         {
-            //! Begins a new frame and resets per-frame element, layer, input and draw command storage.
+            //! Begins a new frame.
             //! @param[in] desc The frame description supplied by the host.
             virtual void begin_frame(const FrameDesc& desc) = 0;
+
+            //! Reports a GUI redraw request that can be fetched from @ref get_redraw_request. Note that calling this 
+            //! does not redraw GUI automatically, it is the host's responsibility to schedule a new frame when the GUI 
+            //! requests redraw.
+            //! @param[in] delay A finite delay in seconds relative to the current @ref FrameDesc::time. Zero and
+            //! negative values request immediate redraw; positive values request timed redraw.
+            //! @remark Immediate requests dominate timed requests. Among timed requests, the shortest delay wins.
+            //! Requests persist through draw-command generation and rendering until the next @ref begin_frame.
+            //! Submit from the context's owning thread, including from draw callbacks. This does not wake the host.
+            //! The host schedules frames for window events and application changes directly.
+            virtual void request_redraw(f64 delay = 0.0) = 0;
+
+            //! Gets the combined redraw requirement reported by GUI components.
+            //! @return Returns none, immediate, or the shortest timed request submitted in this update.
+            //! @remark Query after all update code and draw callbacks have finished. Reading the result does not
+            //! consume it. Timed delays are relative to @ref FrameDesc::time. The host combines this result with
+            //! system events and application work. A result of none can coexist with queued input.
+            virtual RedrawRequest get_redraw_request() const = 0;
 
             //! Gets the current context generation.
             //! @return Returns the generation value used to validate frame-local handles.
@@ -81,17 +99,20 @@ namespace Luna
             //! @return Returns the current modifier flags.
             virtual KeyModifierFlag get_key_modifiers() const = 0;
 
-            //! Queues one input event for the current frame.
+            //! Queues one input event for the next call to @ref begin_frame.
             //! @param[in] event The input event in screen logical coordinates.
+            //! @remark Submit before @ref begin_frame for processing in that frame. Submissions during a frame,
+            //! including those made before or during @ref route_input, are deferred to the following frame.
             virtual void add_input_event(const InputEvent& event) = 0;
 
-            //! Queues multiple input events for the current frame.
+            //! Queues multiple input events for the next call to @ref begin_frame in the same order as @ref add_input_event.
             //! @param[in] events The events in the order they should be processed.
             virtual void add_input_events(Span<const InputEvent> events) = 0;
 
-            //! Gets input events queued for the current frame.
-            //! @return Returns a read-only span in submission order.
-            //! @remark The returned span is invalidated by the next input event insertion or @ref begin_frame call.
+            //! Gets the input batch selected by the latest @ref begin_frame.
+            //! @return Returns a read-only span in submission order, empty before the first frame.
+            //! @remark The span remains valid until the next @ref begin_frame or context destruction.
+            //! Submitting more input and routing the current batch do not change the span.
             virtual Span<const InputEvent> get_input_events() const = 0;
 
             //! Begins building one layer.
@@ -396,7 +417,8 @@ namespace Luna
             //! @return Returns the current text input state.
             virtual TextInputState get_text_input_state() = 0;
 
-            //! Routes queued input events through layers and interactable elements.
+            //! Routes the input batch selected by @ref begin_frame through the current layers and interactable elements.
+            //! @remark Call once after layout. Submissions made during this frame remain pending for the next frame.
             //! @remark Elements in upper layers receive input before elements in lower layers. This updates interaction
             //! states returned by @ref get_interaction_state.
             virtual void route_input() = 0;

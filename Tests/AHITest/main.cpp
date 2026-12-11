@@ -545,9 +545,9 @@ namespace Luna
                 frame.logical_size = Float2U((f32)sz.x, (f32)sz.y);
                 frame.render_size = fb_sz;
                 frame.delta_time = 1.0f / 60.0f;
+                GUIWindow::update_input(&input_adapter);
                 app.gui->begin_frame(frame);
                 app.frame_draw_data.clear();
-                GUIWindow::update_input(&input_adapter);
 
                 static i32 current_playback_adapter = 0;
                 static i32 current_capture_adapter = 0;

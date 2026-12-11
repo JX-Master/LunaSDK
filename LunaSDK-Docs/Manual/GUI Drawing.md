@@ -49,6 +49,8 @@ The callback runs after layout and input routing, so it can read final layout re
 state objects and style values. It emits commands by calling
 `IContext::draw(const DrawCommand&, paint_order_id_t)`. Commands cannot be submitted during element construction.
 The callback must not mutate the element tree, layout, interaction state, or application data.
+It may call `request_redraw` to report an animation or timer requirement. Read `get_redraw_request` after callbacks
+finish; command generation and rendering preserve the accumulated result. See [[GUI On-demand Redrawing]].
 
 `DrawConfig::userdata` is owned by the caller and must remain valid until command generation finishes. GUI
 stores draw configurations sparsely, so elements without callbacks do not carry callback pointers.

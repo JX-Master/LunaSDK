@@ -81,6 +81,7 @@ namespace Luna::GUI
             contact.state.captured_element = element_id;
             contact.gesture_claimed = true;
             contact.tap_canceled = true;
+            invalidate_draw_commands();
             return;
         }
     }
@@ -97,6 +98,7 @@ namespace Luna::GUI
             contact.state.captured_element = 0;
             contact.tap_canceled = true;
             contact.gesture_claimed = true;
+            invalidate_draw_commands();
             return;
         }
     }
@@ -241,7 +243,7 @@ namespace Luna::GUI
                 InteractionState& state = get_or_create_interaction(target);
                 Float2U delta = event.position - previous->position;
                 state.clicked = state.touch_clicked = true;
-                state.touch_double_clicked = previous->element == target && m_elapsed_time - previous->time <= 0.35f &&
+                state.touch_double_clicked = previous->element == target && m_frame_desc.time - previous->time <= 0.35 &&
                     delta.x * delta.x + delta.y * delta.y <= 36.0f;
                 state.double_clicked |= state.touch_double_clicked;
                 state.clicked_screen_position = event.position;
@@ -257,7 +259,7 @@ namespace Luna::GUI
             {
                 previous->element = representative;
                 previous->position = event.position;
-                previous->time = m_elapsed_time;
+                previous->time = m_frame_desc.time;
             }
         }
         if(event.type == InputEventType::touch_up || event.type == InputEventType::touch_cancel)

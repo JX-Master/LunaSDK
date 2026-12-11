@@ -74,8 +74,8 @@ void explorer_test()
         desc.logical_size = Float2U(500.0f, 600.0f);
         desc.render_size = UInt2U(1000, 1200);
         desc.delta_time = 1.0f / 60.0f;
-        app.gui->begin_frame(desc);
         app.gui->add_input_events(input);
+        app.gui->begin_frame(desc);
         app.gui->push_layer(app.gui->make_id("explorer.test.layer"));
         handles = UIHandles();
         GUI::ElementHandle root = EditorGUI::begin_v_layout(app.gui,
