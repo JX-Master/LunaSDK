@@ -53,6 +53,7 @@ int main()
     close();
     auto reinit_result = init();
     luassert_always(is_plain_success(reinit_result.errcode()));
+    module_test();
     close();
     return 0;
 }

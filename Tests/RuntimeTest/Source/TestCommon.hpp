@@ -39,6 +39,7 @@ namespace Luna
     void std_io_test();
     void thread_test();
     void fiber_test();
+    void module_test();
 
     // STL test framework modified from EASTL.
 

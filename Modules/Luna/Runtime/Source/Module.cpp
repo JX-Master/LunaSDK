@@ -72,10 +72,12 @@ namespace Luna
     }
     LUNA_RUNTIME_API RV add_dependency_module(Module* current, Module* dependency)
     {
-        auto iter = g_modules.find(current);
-        lucheck_msg(iter != g_modules.end(), "add_dependency_module failed: current module must be registered firstly!");
+        lucheck_msg(g_modules.contains(current), "add_dependency_module failed: current module must be registered first!");
         auto r = add_module(dependency);
         if(failed(r)) return r;
+        // Recursive registration can grow g_modules and invalidate its iterators.
+        auto iter = g_modules.find(current);
+        if(iter == g_modules.end()) return E_NOT_FOUND;
         for(Module* dep : iter->second.m_dependencies)
         {
             if(dep == dependency) return ok;
@@ -152,11 +154,15 @@ namespace Luna
         lutry
         {
             auto entry = g_modules.find(handle);
+            if (entry == g_modules.end()) luthrow(E_NOT_FOUND);
             if (!entry->second.m_initialized)
             {
-                luexp(entry->first->on_init());
+                luexp(handle->on_init());
+                // on_init may register more modules and relocate the registry storage.
+                entry = g_modules.find(handle);
+                if (entry == g_modules.end()) luthrow(E_NOT_FOUND);
                 entry->second.m_initialized = true;
-                g_initialized_modules.push_back(entry->first);
+                g_initialized_modules.push_back(handle);
             }
         }
         lucatch
@@ -219,7 +225,7 @@ namespace Luna
                     luexp(init_single_module(i));
                 }
             }
-            luexp(init_single_module(iter->first));
+            luexp(init_single_module(handle));
         }
         lucatchret;
         return ok;
