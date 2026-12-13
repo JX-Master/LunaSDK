@@ -66,7 +66,7 @@ Navigation is represented by intent-level input events instead of hard-wired key
 3. `navigation_confirm`: activate or confirm the focused element.
 4. `navigation_back`: request back or cancel behavior from the focused element.
 
-GUI does not translate `KeyCode` values into these events. The host adapter decides the mapping. The default `GUIWindow` adapter maps arrow keys to D-pad, Tab and Shift+Tab to sequential movement, Enter to confirm, and Escape to back; it also forwards the original key event.
+`GUIWindow::handle_window_event` maps arrow keys to D-pad, Tab and Shift+Tab to sequential movement, Enter to confirm, and Escape to back. It submits the original key first, followed by any navigation event. Hosts that supply input directly choose their own mapping.
 
 Elements use automatic navigation without storing extra data. Calling `set_navigation_config` adds a sparse `NavigationConfig` record for that element. Every direction and action can use `automatic`, `none`, or `callback` behavior. Callback mode receives a `NavigationRequest` and can call `focus_element` for custom navigation or `navigate_default` to explicitly request the automatic fallback.
 
@@ -96,21 +96,34 @@ context->add_input_events(Span<const GUI::InputEvent>(events.data(), events.size
 Submit input before the `begin_frame` that should receive it. Use either individual calls or batches. A later submission leaves the current input span and generated commands intact. The application must schedule the update that will process it.
 
 ### Window-backed input
-The installed `GUIWindowInputAdapter` and the manual `GUIWindow::handle_window_event` path translate and submit events directly to the context. Select one path for each window and context pair to avoid duplicate delivery. A key that also produces a navigation event contributes the key first, followed by its navigation event.
-
-For manual translation, a `true` return from `handle_window_event` tells the host that input was queued. With the installed adapter, the application's previous handler receives the original event by default. Use that handler to schedule the frame. Neither path calls `request_redraw` for input.
-
-When an update is due, call `GUIWindow::update_input` immediately before `begin_frame` to sample the pointer and install clipboard callbacks. The adapter has no input buffer to flush. If input arrives while a callback is running, it remains pending until the next frame.
+Add `GUIWindow::module_gui_window()` during initialization. The application owns the handler installed through `Window::set_event_handler`. Pass events to `GUIWindow::handle_window_event` once for the intended window and context. For several windows, use the target of each `Window::WindowEvent` to select the pair.
 
 ```cpp
-// The installed adapter targets context. The host has already processed window events.
-GUIWindow::update_input(&adapter);
+Window::set_event_handler([](object_t event, void* userdata)
+{
+    auto app = (Application*)userdata;
+    if(GUIWindow::handle_window_event(event, app->window, app->gui))
+    {
+        app->needs_redraw = true;
+    }
+    // Also handle surface changes, close requests and application events here.
+}, &app);
+```
+
+A return value of `true` means input was queued. The application can still handle the original event. Events for another window and events without a GUI input mapping return `false`. Process every input event even if a frame is already scheduled. A continuously rendering host can ignore the return value. Neither path requires calling `request_redraw` for input.
+
+When an update is due, call `GUIWindow::update_input` immediately before `begin_frame` to sample the pointer and install clipboard callbacks. Input arriving during the update remains pending for the next frame.
+
+```cpp
+GUIWindow::update_input(window, context);
 context->begin_frame(frame);
 // Build elements and apply layout here.
 context->route_input();
 // Resolve package interactions before synchronizing text input.
-luexp(GUIWindow::update_text_input(&adapter));
+luexp(GUIWindow::update_text_input(window, context));
 ```
+
+When migrating from the former automatic handler, remove its installation and teardown calls. Forward events in the application handler and pass the window and context directly to both synchronization functions. Clear the application handler with `Window::set_event_handler(nullptr, nullptr)` before destroying its userdata, including on error paths. See [[Application Main Function and Event Loop]] and [[GUI On-demand Redrawing]].
 
 ### Attach interactable data
 ```cpp

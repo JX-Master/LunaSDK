@@ -9,6 +9,7 @@
 */
 #include "EditorApp.hpp"
 #include <Luna/Font/Font.hpp>
+#include <Luna/GUIWindow/GUIWindow.hpp>
 #include <Luna/RHIUtility/RHIUtility.hpp>
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/Runtime.hpp>

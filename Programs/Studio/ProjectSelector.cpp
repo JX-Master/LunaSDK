@@ -423,10 +423,17 @@ namespace Luna
             // Create back buffer.
             u32 w = 0, h = 0;
 
-            GUIWindow::GUIWindowInputAdapter input_adapter;
-            input_adapter.window = window;
-            input_adapter.gui = gui;
-            GUIWindow::install_window_event_handler(&input_adapter);
+            struct ProjectSelectorWindow
+            {
+                Window::IWindow* window;
+                GUI::IContext* gui;
+                ~ProjectSelectorWindow() { Window::set_event_handler(nullptr, nullptr); }
+            } selector{window, gui};
+            Window::set_event_handler([](object_t event, void* userdata)
+            {
+                auto selector = (ProjectSelectorWindow*)userdata;
+                GUIWindow::handle_window_event(event, selector->window, selector->gui);
+            }, &selector);
 
             auto new_solution_name = String();
 
@@ -470,8 +477,9 @@ namespace Luna
                 GUI::FrameDesc frame;
                 frame.logical_size = Float2U((f32)sz.x, (f32)sz.y);
                 frame.render_size = fb_sz;
-                frame.delta_time = 1.0f / 60.0f;
-                GUIWindow::update_input(&input_adapter);
+                frame.time = (f64)get_ticks() / get_ticks_per_second();
+                frame.delta_time = gui->get_generation() ? (f32)(frame.time - gui->get_frame_desc().time) : 0.0f;
+                GUIWindow::update_input(window, gui);
                 gui->begin_frame(frame);
                 draw_data.clear();
 
@@ -488,7 +496,7 @@ namespace Luna
                     luexp(EditorGUI::layout_tree(gui, root,
                         RectF(0.0f, 0.0f, frame.logical_size.x, frame.logical_size.y)));
                 }
-                luexp(GUIWindow::update_text_input(&input_adapter));
+                luexp(GUIWindow::update_text_input(window, gui));
                 luexp(gui->generate_draw_commands());
 
                 if (clicked(gui, PROJECT_SELECTOR_CREATE_BUTTON_ID))
@@ -566,7 +574,6 @@ namespace Luna
                 luexp(cmdbuf->reset());
                 luexp(swap_chain->present());
             }
-            GUIWindow::uninstall_window_event_handler(&input_adapter);
             if(window->is_text_input_active())
             {
                 luexp(window->end_text_input());

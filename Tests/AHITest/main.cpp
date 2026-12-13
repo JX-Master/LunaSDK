@@ -20,6 +20,7 @@
 #include <Luna/VG/ShapeRenderer.hpp>
 #include <Luna/VG/VG.hpp>
 #include <Luna/Runtime/Thread.hpp>
+#include <Luna/Runtime/Time.hpp>
 #include <Luna/AHI/Device.hpp>
 #include <Luna/AHI/Adapter.hpp>
 #include <Luna/AHI/AHI.hpp>
@@ -221,6 +222,8 @@ namespace Luna
 
     struct App
     {
+        ~App() { if(window) Window::set_event_handler(nullptr, nullptr); }
+
         Ref<Window::IWindow> window;
         Ref<RHI::ISwapChain> swap_chain;
         Ref<RHI::ICommandBuffer> cmdbuf;
@@ -514,10 +517,11 @@ namespace Luna
             EditorGUI::DefaultStyleDesc style_desc;
             style_desc.input_mode = EditorGUI::InputMode::pointer;
             EditorGUI::set_default_style(app.gui, style_desc);
-            GUIWindow::GUIWindowInputAdapter input_adapter;
-            input_adapter.window = app.window;
-            input_adapter.gui = app.gui;
-            GUIWindow::install_window_event_handler(&input_adapter);
+            Window::set_event_handler([](object_t event, void* userdata)
+            {
+                auto app = (App*)userdata;
+                GUIWindow::handle_window_event(event, app->window, app->gui);
+            }, &app);
             
             luexp(AHI::get_adapters(&app.playback_adapters, &app.capture_adapters));
 
@@ -544,8 +548,10 @@ namespace Luna
                 GUI::FrameDesc frame;
                 frame.logical_size = Float2U((f32)sz.x, (f32)sz.y);
                 frame.render_size = fb_sz;
-                frame.delta_time = 1.0f / 60.0f;
-                GUIWindow::update_input(&input_adapter);
+                f64 previous_time = app.gui->get_frame_desc().time;
+                frame.time = (f64)get_ticks() / get_ticks_per_second();
+                frame.delta_time = previous_time > 0.0 ? (f32)(frame.time - previous_time) : 0.0f;
+                GUIWindow::update_input(app.window, app.gui);
                 app.gui->begin_frame(frame);
                 app.frame_draw_data.clear();
 
@@ -563,7 +569,7 @@ namespace Luna
                 {
                     luexp(EditorGUI::layout_tree(app.gui, root, screen_rect));
                 }
-                luexp(GUIWindow::update_text_input(&input_adapter));
+                luexp(GUIWindow::update_text_input(app.window, app.gui));
 
                 if(clicked(app.gui, CREATE_DEVICE_BUTTON_ID))
                 {
@@ -616,7 +622,6 @@ namespace Luna
                 luexp(app.cmdbuf->reset());
                 luexp(app.swap_chain->present());
             }
-            GUIWindow::uninstall_window_event_handler(&input_adapter);
         }
         lucatchret;
         return ok;

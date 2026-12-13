@@ -9,8 +9,10 @@
 */
 #include "EditorApp.hpp"
 #include <Luna/Font/Font.hpp>
+#include <Luna/GUIWindow/GUIWindow.hpp>
 #include <Luna/RHIUtility/RHIUtility.hpp>
 #include <Luna/Runtime/Thread.hpp>
+#include <Luna/Runtime/Time.hpp>
 #include <Luna/VFS/VFS.hpp>
 #include <Luna/VFS/NativeFileSystem.hpp>
 #include <Luna/Window/Event.hpp>
@@ -62,8 +64,9 @@ namespace Luna
                         GUI::FrameDesc frame;
                         frame.logical_size = Float2U((f32)logical_size.x, (f32)logical_size.y);
                         frame.render_size = framebuffer_size;
-                        frame.delta_time = 1.0f / 60.0f;
-                        GUIWindow::update_input(&input_adapter);
+                        frame.time = (f64)get_ticks() / get_ticks_per_second();
+                        frame.delta_time = gui->get_generation() ? (f32)(frame.time - gui->get_frame_desc().time) : 0.0f;
+                        GUIWindow::update_input(window, gui);
                         gui->begin_frame(frame);
                         gui->push_layer(gui->make_id("editor.root.layer"));
                         UIHandles handles;
@@ -85,7 +88,7 @@ namespace Luna
                         if(input_document)
                             collect_preview_input(*input_document, handles.preview_host,
                                 preview_rect, frame, preview_input);
-                        luexp(GUIWindow::update_text_input(&input_adapter));
+                        luexp(GUIWindow::update_text_input(window, gui));
                         luexp(gui->generate_draw_commands());
 
                         process_interactions(handles);
@@ -116,12 +119,15 @@ namespace Luna
 #if defined(LUNA_PLATFORM_MACOS)
                     auto _ = Window::reset_application_menu();
 #endif
-                    GUIWindow::uninstall_window_event_handler(&input_adapter);
-                    Window::set_event_handler(nullptr, nullptr);
-                    service.reset();
-                    documents.clear();
                 }
-                lucatchret;
+                lucatch
+                {
+                    Window::set_event_handler(nullptr, nullptr);
+                    return luerr;
+                }
+                Window::set_event_handler(nullptr, nullptr);
+                service.reset();
+                documents.clear();
                 return ok;
             }
             RV EditorApp::resize_target(const UInt2U& size)
@@ -264,9 +270,13 @@ namespace Luna
                     if(discard_smoke && selected_directory && !create_document()) luthrow(E_FAILURE);
                     luexp(initialize_dock_layout());
 
+#if defined(LUNA_PLATFORM_MACOS)
+                    luexp(install_application_menu());
+#endif
                     Window::set_event_handler([](object_t event, void* userdata)
                     {
                         EditorApp* app = (EditorApp*)userdata;
+                        GUIWindow::handle_window_event(event, app->window, app->gui);
 #if defined(LUNA_PLATFORM_MACOS)
                         if(auto menu_item = cast_object<Window::ApplicationMenuItemInvokedEvent>(event))
                         {
@@ -282,12 +292,6 @@ namespace Luna
                             if(close->window == app->window) close->do_close = app->confirm_exit();
                         }
                     }, this);
-                    input_adapter.window = window;
-                    input_adapter.gui = gui;
-                    GUIWindow::install_window_event_handler(&input_adapter);
-#if defined(LUNA_PLATFORM_MACOS)
-                    luexp(install_application_menu());
-#endif
                 }
                 lucatchret;
                 return ok;

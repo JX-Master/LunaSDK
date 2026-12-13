@@ -12,7 +12,6 @@
 #include <Luna/Asset/Asset.hpp>
 #include <Luna/EditorGUI/EditorGUI.hpp>
 #include <Luna/GameGUI/GameGUI.hpp>
-#include <Luna/GUIWindow/GUIWindow.hpp>
 #include <Luna/RHI/RHI.hpp>
 #include <Luna/RHI/SwapChain.hpp>
 #include <Luna/RHIUtility/BlitContext.hpp>
@@ -268,7 +267,6 @@ namespace Luna
                 Ref<GUI::IRenderer> renderer;
                 Ref<GUI::IRenderer> preview_renderer;
                 UniquePtr<GameGUIEditor::Service> service;
-                GUIWindow::GUIWindowInputAdapter input_adapter;
                 Vector<DocumentView> documents;
                 Vector<u64> deferred_document_removals;
                 Vector<NodeTypeView> node_types;

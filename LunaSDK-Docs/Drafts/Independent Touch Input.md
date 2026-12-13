@@ -34,7 +34,7 @@ Each direct manipulation is owned by its initiating mouse stream or touch contac
 
 ### Window-backed hosts
 
-Install `GUIWindowInputAdapter` normally. It translates each Window touch notification and submits it directly to the GUI context, preserving device and contact identity. The next `begin_frame` takes the queued contacts. Call `update_input` just before `begin_frame` for pointer sampling and clipboard setup. Touch routing does not read or overwrite the mouse stream.
+Pass each Window touch notification to `GUIWindow::handle_window_event(event, window, gui)` in the application handler. It queues translated input directly in the GUI context, preserving device and contact identity. The next `begin_frame` takes the queued contacts. Call `GUIWindow::update_input(window, gui)` just before `begin_frame` for pointer sampling and clipboard setup. Touch routing does not read or overwrite the mouse stream. See [[GUI Input and Interaction]].
 
 Applications with a custom DPI bridge must transform the positions of touch events as well as mouse events from client units into `FrameDesc::logical_size` units. Do not scale contact IDs or turn displacement into wheel units. GUI computes logical contact deltas after the transformed events are submitted.
 

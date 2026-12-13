@@ -555,7 +555,9 @@ namespace Luna
                     GUI::FrameDesc frame;
                     frame.logical_size = document.preview.viewport_size;
                     frame.render_size = document.preview.render_size;
-                    frame.delta_time = 1.0f / 60.0f;
+                    frame.time = gui->get_frame_desc().time;
+                    frame.delta_time = document.preview.context->get_generation() ?
+                        (f32)(frame.time - document.preview.context->get_frame_desc().time) : 0.0f;
                     document.preview.context->add_input_events(input);
                     document.preview.context->begin_frame(frame);
                     document.preview.context->push_layer(

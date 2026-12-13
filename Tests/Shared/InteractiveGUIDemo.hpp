@@ -19,6 +19,7 @@
 #include <Luna/Runtime/Result.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Thread.hpp>
+#include <Luna/Runtime/Time.hpp>
 #include <Luna/VG/VG.hpp>
 #include <Luna/Window/Event.hpp>
 #include <Luna/Window/Window.hpp>
@@ -29,6 +30,8 @@ namespace Luna
     {
         struct InteractiveGUIDemoApp
         {
+            ~InteractiveGUIDemoApp() { if(window) Window::set_event_handler(nullptr, nullptr); }
+
             Ref<Window::IWindow> window;
             Ref<RHI::ISwapChain> swap_chain;
             Ref<RHI::ICommandBuffer> cmdbuf;
@@ -207,10 +210,11 @@ namespace Luna
                     luexp(desc.init(app, desc.userdata));
                 }
 
-                GUIWindow::GUIWindowInputAdapter input_adapter;
-                input_adapter.window = app.window;
-                input_adapter.gui = app.gui;
-                GUIWindow::install_window_event_handler(&input_adapter);
+                Window::set_event_handler([](object_t event, void* userdata)
+                {
+                    auto app = (InteractiveGUIDemoApp*)userdata;
+                    GUIWindow::handle_window_event(event, app->window, app->gui);
+                }, &app);
 
                 while(true)
                 {
@@ -237,8 +241,10 @@ namespace Luna
                     GUI::FrameDesc frame;
                     frame.logical_size = Float2U((f32)logical_sz.x, (f32)logical_sz.y);
                     frame.render_size = fb_sz;
-                    frame.delta_time = 1.0f / 60.0f;
-                    GUIWindow::update_input(&input_adapter);
+                    f64 previous_time = app.gui->get_frame_desc().time;
+                    frame.time = (f64)get_ticks() / get_ticks_per_second();
+                    frame.delta_time = previous_time > 0.0 ? (f32)(frame.time - previous_time) : 0.0f;
+                    GUIWindow::update_input(app.window, app.gui);
                     app.gui->begin_frame(frame);
                     app.gui->push_layer(1, Float2U(0.0f));
                     GUI::ElementHandle root = app.gui->begin_element(1);
@@ -254,7 +260,7 @@ namespace Luna
                         luexp(EditorGUI::layout_tree(app.gui, root,
                             RectF(0.0f, 0.0f, frame.logical_size.x, frame.logical_size.y)));
                     }
-                    luexp(GUIWindow::update_text_input(&input_adapter));
+                    luexp(GUIWindow::update_text_input(app.window, app.gui));
 
                     lulet(back_buffer, app.swap_chain->get_current_back_buffer());
                     Float4U clear_color = app.gui->get_style_value(Name(EditorGUI::DEFAULT_STYLE_NAME), Name("gui.canvas"),
@@ -265,8 +271,6 @@ namespace Luna
                     luexp(app.cmdbuf->reset());
                     luexp(app.swap_chain->present());
                 }
-
-                GUIWindow::uninstall_window_event_handler(&input_adapter);
             }
             lucatchret;
             return ok;

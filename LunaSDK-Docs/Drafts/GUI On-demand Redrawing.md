@@ -3,7 +3,7 @@ GUI supports arbitrary intervals between updates. A host can redraw continuously
 
 GUI components submit redraw requirements directly to `IContext`. The context merges each submission immediately into its current frame state. There are no per-element redraw flags and no traversal to collect them. The host combines `get_redraw_request()` with window events and application work when deciding whether to start a frame.
 
-This API provides the GUI foundation. GUIWindow event-loop scheduling and EditorGUI widget-specific animation and timer submissions require separate integration before those packages can idle automatically.
+Window-backed hosts can convert a GUI request to milliseconds with `GUIWindow::get_redraw_timeout_ms`. The application owns the event loop. Widget packages must report their animation and timer needs before an application can safely idle between events.
 
 ## Concepts
 ### Who schedules a frame
@@ -61,7 +61,7 @@ context->add_input_events(input_events);
 context->begin_frame(frame);
 ```
 
-The example submits one batch. A window handler can instead call `add_input_event` as each event arrives. GUIWindow already does this for translated input. Both APIs only queue input. They preserve the current GUI request, including a pending timer. `begin_frame` takes all pending input for this update and resets the GUI request. If an event arrives during the update, the application must account for it when scheduling the following frame.
+The example submits one batch. A window handler can call `GUIWindow::handle_window_event` as each event arrives. It calls `add_input_event` for translated input and returns whether it queued any. Both input submission APIs preserve the current GUI request, including a pending timer. `begin_frame` takes all pending input for this update and resets the GUI request. If an event arrives during the update, the application must account for it when scheduling the following frame.
 
 Once the host decides to draw, window-backed code can call `GUIWindow::update_input` just before `begin_frame` to sample the pointer. Build elements, run layout and route this frame's batch as described in [[GUI Input and Interaction]]. No placeholder updates are required while idle.
 
@@ -106,6 +106,47 @@ if(window_needs_frame || application_needs_frame || gui_due)
 `now` is the current host monotonic time. The example uses two application-owned conditions to illustrate the decision after the first frame. Schedule that first frame when the surface becomes ready. Preserve the absolute deadline across unrelated wakeups. If the host redraws early, active components should submit their remaining delay again relative to the new frame time.
 
 When no source requires an update, the host can skip GUI updates, rendering and presentation. An unrelated event can wake the host without requiring a frame.
+
+### Wait for Window events
+`GUIWindow::get_redraw_timeout_ms(context, current_time)` converts a single context's request into the idle wait budget accepted by `Window::process_events`. It reads the supplied time and the context without changing the request. Use the same monotonic clock for `current_time` and `FrameDesc::time`.
+
+| GUI request | Wait budget |
+| --- | --- |
+| `none` | `U32_MAX`, allowing an indefinite wait if the host has no other work |
+| `immediate` or an expired timer | Zero, so event processing remains nonblocking |
+| Future timer | Remaining seconds rounded up to milliseconds, capped at `U32_MAX - 1` |
+
+For example, a 500 ms timer with 125 ms already spent on the frame leaves 375 ms to wait. A wakeup 100 ms later leaves 275 ms. Recompute the budget after dispatch even if no input arrived. Take the minimum budget across drawable windows and any application deadlines.
+
+This single-window example assumes a drawable surface and no other timers. The handler in [[GUI Input and Interaction]] sets `app.needs_redraw` for input. It should also set the flag for relevant surface changes and application results.
+
+```cpp
+auto seconds = []() { return (f64)get_ticks() / get_ticks_per_second(); };
+app.needs_redraw = true;
+while(!app.window->is_closed())
+{
+    u32 timeout = app.needs_redraw ? 0 : GUIWindow::get_redraw_timeout_ms(app.gui, seconds());
+    lupanic_if_failed(Window::process_events(timeout));
+    if(app.window->is_closed()) break;
+
+    f64 now = seconds();
+    if(!app.needs_redraw && GUIWindow::get_redraw_timeout_ms(app.gui, now) != 0) continue;
+    app.needs_redraw = false;
+    GUI::FrameDesc frame;
+    auto size = app.window->get_size();
+    frame.logical_size = Float2U((f32)size.x, (f32)size.y);
+    frame.render_size = app.window->get_framebuffer_size();
+    frame.time = now;
+    frame.delta_time = app.gui->get_generation() ? (f32)(now - app.gui->get_frame_desc().time) : 0.0f;
+    GUIWindow::update_input(app.window, app.gui);
+    app.gui->begin_frame(frame);
+    // Build, lay out, route input and resolve interactions.
+    lupanic_if_failed(GUIWindow::update_text_input(app.window, app.gui));
+    // Render and present.
+}
+```
+
+Exclude a minimized window or a zero-sized surface from rendering and timed redraw decisions until it becomes drawable again. Schedule an update on restoration. See [[Application Event Processing]] for wait and shutdown behavior.
 
 ### Shutdown
 Stop host callbacks and background producers that access the context before releasing it. Release the context and renderer before closing the modules they use. GUI owns no redraw timer or waiting thread to cancel.

@@ -45,6 +45,7 @@
 #include "SceneRenderer.hpp"
 #include <Luna/Runtime/Log.hpp>
 #include <Luna/Runtime/Thread.hpp>
+#include <Luna/Runtime/Time.hpp>
 #include <Luna/Runtime/Profiler.hpp>
 #include <Luna/Window/Event.hpp>
 #include <Luna/GUIWindow/GUIWindow.hpp>
@@ -538,7 +539,8 @@ namespace Luna
             GUI::FrameDesc gui_frame;
             gui_frame.logical_size = Float2U((f32)sz.x, (f32)sz.y);
             gui_frame.render_size = framebuffer_size;
-            gui_frame.delta_time = 1.0f / 60.0f;
+            gui_frame.time = (f64)get_ticks() / get_ticks_per_second();
+            gui_frame.delta_time = m_gui->get_generation() ? (f32)(gui_frame.time - m_gui->get_frame_desc().time) : 0.0f;
             GUIWindow::update_input(m_window, m_gui);
             m_gui->begin_frame(gui_frame);
 

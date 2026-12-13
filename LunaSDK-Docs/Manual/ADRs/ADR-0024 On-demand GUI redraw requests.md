@@ -20,7 +20,8 @@ The GUI foundation must remain independent of Window, native event loops, widget
 6. State lifetimes and previous-update layout caches remain generation-based. Sleeping does not advance generations or expire state. The host owns waiting, wakeups, command submission and presentation. GUI has no timer, worker thread or dependency on an event loop.
 7. Each context owns a pending input buffer and a stable current-frame batch. Both input submission APIs append to the pending buffer in call order. Enqueuing input leaves the GUI redraw summary and current draw stream intact. At the start of `begin_frame`, reset the previous redraw requirement, exchange the two buffers and clear the old batch for reuse. Submissions from then on belong to the following update, including submissions from callbacks during input routing or drawing.
 8. `get_input_events()` and performance counters expose the batch selected at frame start. `route_input()` processes that batch after the new element tree has been laid out, when hit testing has the correct geometry. The batch remains available for package interaction resolution until the next `begin_frame`. This boundary works without a separate end-frame operation.
-9. Both GUIWindow handler paths translate and submit input immediately to the context. GUIWindow keeps no input buffer. Hosts that sample the pointer with `update_input` do so just before beginning an actual update. GUIWindow scheduling and EditorGUI widget-specific timer submissions remain separate work.
+9. The application owns the Window event handler. It passes events to `GUIWindow::handle_window_event` for the selected window and context. The function queues translated input directly and returns whether it submitted any input. The host can use this result to schedule a frame and still handle the original event. GUIWindow keeps no input buffer or handler chain. Call `update_input(window, gui)` immediately before a real update and `update_text_input(window, gui)` after interaction resolution.
+10. `GUIWindow::get_redraw_timeout_ms(gui, current_time)` converts one context's request into an idle wait budget for `Window::process_events`. The host supplies monotonic seconds in the frame's epoch. Return `U32_MAX` for no request and zero for immediate or due work. Round positive remaining time up to milliseconds and saturate at `U32_MAX - 1` to reserve the indefinite wait value. The function reads no clock, consumes no request and performs no wait. The application combines this budget with other deadlines and rechecks work after dispatch.
 
 ## Impact
 Static GUI frames can report `none`. Animations can request immediate updates and discrete effects can request a timed update. There is no fixed frame-rate requirement. A host that waits for events must account for external work after dispatch, including input received during an update. A host that checks only the GUI summary can leave pending input unprocessed.
@@ -29,7 +30,7 @@ Applications must supply `FrameDesc::time` for time-dependent GUI behavior, incl
 
 No internal traversal can detect arbitrary mutations in application-owned data. Package authors must submit requests for delayed behavior, incomplete animations and state changes that require rebuilding the element tree after its construction. A callback can submit a request without changing persistent widget data.
 
-Input submitted by the application's event handler before an update now reaches that update. Callers that formerly submitted input after `begin_frame` must move those submissions before it to avoid one update of latency. Removing `GUIWindowInputAdapter::pending_events` changes the adapter layout and requires clients to rebuild.
+Input submitted by the application's event handler before an update now reaches that update. Callers that formerly submitted input after `begin_frame` must move those submissions before it to avoid one update of latency. Removing `GUIWindowInputAdapter`, the install and uninstall functions and the adapter overloads requires callers to migrate and rebuild. Hosts must keep handler data alive until the handler is cleared or replaced. Continuous rendering can still use nonblocking event processing. EditorGUI widget timers remain separate work.
 
 ## Alternatives considered
 * Per-widget redraw flags: duplicate state and require an extra traversal instead of immediate aggregation.
@@ -39,8 +40,10 @@ Input submitted by the application's event handler before an update now reaches 
 * Add waiting and presentation to GUI: couples a host-independent foundation to window and renderer scheduling policy.
 * Buffer input in each host adapter. This duplicates storage policy, loses pre-frame input on the direct submission path and can reorder native input relative to other sources.
 * Automatically request a redraw on input submission. This would turn every host pointer sample into an immediate GUI request and obscure the deadline chosen by GUI components.
+* Keep an automatically installed adapter with an input callback. This duplicates the translation result and requires a second handler lifetime and ordering policy for applications with several windows.
 
 ## Version history
 * **2026/12/11** Approved for the GUI foundation implementation, documentation and regression tests.
 * **2026/12/13** Moved input batching into GUI and made the start of each update the input submission boundary.
 * **2026/12/13** Clarified that GUI requests cover internal work. The application schedules frames for system events and application changes independently.
+* **2026/12/13** Unified GUIWindow input forwarding under the application handler and specified conversion of GUI deadlines to Window wait budgets.

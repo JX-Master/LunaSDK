@@ -194,44 +194,21 @@ namespace Luna
             return true;
         }
 
-        static void gui_window_event_handler(object_t event, void* userdata)
+        LUNA_GUI_WINDOW_API u32 get_redraw_timeout_ms(GUI::IContext* gui, f64 current_time)
         {
-            auto adapter = (GUIWindowInputAdapter*)userdata;
-            if(!adapter) return;
-            handle_window_event(event, adapter->window, adapter->gui);
-            if(adapter->forward_events && adapter->next_event_handler)
-            {
-                adapter->next_event_handler(event, adapter->next_event_userdata);
-            }
-        }
+            lucheck(gui && current_time >= 0.0 && current_time <= F64_MAX);
+            GUI::RedrawRequest request = gui->get_redraw_request();
+            if(request.type == GUI::RedrawRequestType::none) return U32_MAX;
+            if(request.type == GUI::RedrawRequestType::immediate) return 0;
 
-        LUNA_GUI_WINDOW_API void install_window_event_handler(GUIWindowInputAdapter* adapter)
-        {
-            if(!adapter) return;
-            void(*previous_handler)(object_t event, void* userdata) = nullptr;
-            void* previous_userdata = nullptr;
-            Window::get_event_handler(&previous_handler, &previous_userdata);
-            if(previous_handler == gui_window_event_handler && previous_userdata == adapter)
-            {
-                return;
-            }
-            adapter->next_event_handler = previous_handler;
-            adapter->next_event_userdata = previous_userdata;
-            Window::set_event_handler(gui_window_event_handler, adapter);
-        }
-
-        LUNA_GUI_WINDOW_API void uninstall_window_event_handler(GUIWindowInputAdapter* adapter)
-        {
-            if(!adapter) return;
-            void(*current_handler)(object_t event, void* userdata) = nullptr;
-            void* current_userdata = nullptr;
-            Window::get_event_handler(&current_handler, &current_userdata);
-            if(current_handler == gui_window_event_handler && current_userdata == adapter)
-            {
-                Window::set_event_handler(adapter->next_event_handler, adapter->next_event_userdata);
-            }
-            adapter->next_event_handler = nullptr;
-            adapter->next_event_userdata = nullptr;
+            f64 deadline = gui->get_frame_desc().time + request.delay;
+            if(current_time >= deadline) return 0;
+            f64 remaining = deadline - current_time;
+            if(remaining >= (f64)(U32_MAX - 1) / 1000.0) return U32_MAX - 1;
+            // Check the whole-millisecond wait in the frame clock's epoch. Subtracting large
+            // timestamps can otherwise make an exact millisecond boundary round up twice.
+            u32 ms = (u32)(remaining * 1000.0);
+            return current_time + (f64)ms / 1000.0 < deadline ? ms + 1 : ms;
         }
 
         static void update_pointer_state(Window::IWindow* window, GUI::IContext* gui)
@@ -285,16 +262,6 @@ namespace Luna
             }
             lucatchret;
             return ok;
-        }
-
-        LUNA_GUI_WINDOW_API RV update_text_input(GUIWindowInputAdapter* adapter)
-        {
-            return adapter ? update_text_input(adapter->window, adapter->gui) : ok;
-        }
-
-        LUNA_GUI_WINDOW_API void update_input(GUIWindowInputAdapter* adapter)
-        {
-            if(adapter) update_input(adapter->window, adapter->gui);
         }
     }
 }

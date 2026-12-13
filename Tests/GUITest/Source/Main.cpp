@@ -19,6 +19,7 @@
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Thread.hpp>
+#include <Luna/Runtime/Time.hpp>
 #include <Luna/VG/VG.hpp>
 #include <Luna/Window/AppMain.hpp>
 #include <Luna/Window/Event.hpp>
@@ -32,6 +33,8 @@ namespace
 {
     struct GUITestApp
     {
+        ~GUITestApp() { if(window) Window::set_event_handler(nullptr, nullptr); }
+
         Ref<Window::IWindow> window;
         Ref<RHI::ISwapChain> swap_chain;
         Ref<RHI::ICommandBuffer> cmdbuf;
@@ -490,10 +493,11 @@ namespace
             }
             u32 rendered_frames = 0;
 
-            GUIWindow::GUIWindowInputAdapter input_adapter;
-            input_adapter.window = app.window;
-            input_adapter.gui = app.gui;
-            GUIWindow::install_window_event_handler(&input_adapter);
+            Window::set_event_handler([](object_t event, void* userdata)
+            {
+                auto app = (GUITestApp*)userdata;
+                GUIWindow::handle_window_event(event, app->window, app->gui);
+            }, &app);
 
             while(true)
             {
@@ -522,9 +526,11 @@ namespace
                 GUI::FrameDesc frame;
                 frame.logical_size = Float2U((f32)logical_sz.x, (f32)logical_sz.y);
                 frame.render_size = fb_sz;
-                frame.delta_time = 1.0f / 60.0f;
+                f64 previous_time = app.gui->get_frame_desc().time;
+                frame.time = (f64)get_ticks() / get_ticks_per_second();
+                frame.delta_time = previous_time > 0.0 ? (f32)(frame.time - previous_time) : 0.0f;
                 app.sheet.animation_time += frame.delta_time;
-                GUIWindow::update_input(&input_adapter);
+                GUIWindow::update_input(app.window, app.gui);
                 app.gui->begin_frame(frame);
                 bool z_down = app.gui->is_key_down(KeyCode::z);
                 bool x_down = app.gui->is_key_down(KeyCode::x);
@@ -572,7 +578,7 @@ namespace
                     luexp(app.gui->apply_layout(root,
                         RectF(0.0f, 0.0f, frame.logical_size.x, frame.logical_size.y)));
                 }
-                luexp(GUIWindow::update_text_input(&input_adapter));
+                luexp(GUIWindow::update_text_input(app.window, app.gui));
                 luexp(app.gui->generate_draw_commands());
                 Span<const GUI::DrawCommand> generated_commands = app.gui->get_draw_commands();
                 luassert(generated_commands.size() >= 6);
@@ -628,8 +634,6 @@ namespace
                 ++rendered_frames;
                 if(rendered_frames >= max_frames) break;
             }
-
-            GUIWindow::uninstall_window_event_handler(&input_adapter);
         }
         lucatchret;
         return ok;

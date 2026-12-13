@@ -24,6 +24,7 @@
 #include <Luna/Runtime/Path.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Thread.hpp>
+#include <Luna/Runtime/Time.hpp>
 #include <Luna/VG/ShapeBuffer.hpp>
 #include <Luna/VG/Shapes.hpp>
 #include <Luna/VG/VG.hpp>
@@ -48,6 +49,8 @@ namespace
 
     struct DemoApp
     {
+        ~DemoApp() { if(window) Window::set_event_handler(nullptr, nullptr); }
+
         Ref<Window::IWindow> window;
         Ref<RHI::ISwapChain> swap_chain;
         Ref<RHI::ICommandBuffer> cmdbuf;
@@ -772,10 +775,11 @@ namespace
             verify_paint_order_generation(app.gui);
             verify_triangle_sdf();
             luexp(verify_popup_popover(app));
-            GUIWindow::GUIWindowInputAdapter input_adapter;
-            input_adapter.window = app.window;
-            input_adapter.gui = app.gui;
-            GUIWindow::install_window_event_handler(&input_adapter);
+            Window::set_event_handler([](object_t event, void* userdata)
+            {
+                auto app = (DemoApp*)userdata;
+                GUIWindow::handle_window_event(event, app->window, app->gui);
+            }, &app);
 
             i32 frame_index = 0;
             while(true)
@@ -806,8 +810,10 @@ namespace
                 GUI::FrameDesc frame;
                 frame.logical_size = Float2U((f32)logical_size.x, (f32)logical_size.y);
                 frame.render_size = framebuffer_size;
-                frame.delta_time = 1.0f / 60.0f;
-                GUIWindow::update_input(&input_adapter);
+                f64 previous_time = app.gui->get_frame_desc().time;
+                frame.time = (f64)get_ticks() / get_ticks_per_second();
+                frame.delta_time = previous_time > 0.0 ? (f32)(frame.time - previous_time) : 0.0f;
+                GUIWindow::update_input(app.window, app.gui);
                 app.gui->begin_frame(frame);
                 bool verify_popup_blur = options.max_frames >= 0 &&
                     frame_index == 0 && app.state.section == 7;
@@ -832,7 +838,7 @@ namespace
                     luexp(EditorGUI::layout_tree(app.gui, root,
                         RectF(0.0f, 0.0f, frame.logical_size.x, frame.logical_size.y)));
                 }
-                luexp(GUIWindow::update_text_input(&input_adapter));
+                luexp(GUIWindow::update_text_input(app.window, app.gui));
                 luexp(app.gui->generate_draw_commands());
                 if(verify_popup_blur)
                 {
@@ -872,7 +878,6 @@ namespace
                 ++frame_index;
                 if(options.max_frames >= 0 && frame_index >= options.max_frames) break;
             }
-            GUIWindow::uninstall_window_event_handler(&input_adapter);
         }
         lucatchret;
         return ok;

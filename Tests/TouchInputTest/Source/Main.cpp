@@ -572,9 +572,40 @@ namespace
         return true;
     }
 
-    bool window_adapter_preserves_touch()
+    bool gui_window_redraw_timeout()
     {
-        auto result = Window::new_window("Touch adapter test", 0, 0, 200, 200,
+        auto gui = GUI::new_context();
+        GUI::FrameDesc frame;
+        frame.time = 1000000000.0;
+        gui->begin_frame(frame);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time) == U32_MAX);
+        gui->request_redraw(F64_MAX);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time) == U32_MAX - 1);
+        gui->request_redraw(0.5);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time) == 500);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time + 0.125) == 375);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time + 0.3) == 200);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time + 0.4985) == 2);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time + 0.499) == 1);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time + 0.4999) == 1);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time + 0.5) == 0);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time + 1.0) == 0);
+        CHECK(gui->get_redraw_request().type == GUI::RedrawRequestType::timed);
+        CHECK(gui->get_redraw_request().delay == 0.5);
+        gui->request_redraw();
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time + 1.0) == 0);
+        frame.time += 1.0;
+        gui->begin_frame(frame);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time) == U32_MAX);
+        gui->request_redraw(0.001);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time) == 1);
+        CHECK(GUIWindow::get_redraw_timeout_ms(gui, frame.time + 0.001) == 0);
+        return true;
+    }
+
+    bool window_input_preserves_touch()
+    {
+        auto result = Window::new_window("Touch input test", 0, 0, 200, 200,
             Window::WindowStyleFlag::resizable, Window::WindowCreationFlag::hidden);
         CHECK(succeeded(result));
         Ref<Window::IWindow> window = result.get();
@@ -601,31 +632,16 @@ namespace
         CHECK(!s.gui->is_pointer_button_down(GUI::PointerButton::left));
         CHECK(s.gui->captured_element() == 0);
 
-        // The installed handler must preserve order with direct submissions without an adapter flush.
-        GUIWindow::GUIWindowInputAdapter adapter;
-        adapter.window = window;
-        adapter.gui = s.gui;
+        // The host can distinguish surface changes from translated input and handle both.
+        auto resize = new_object<Window::WindowResizeEvent>();
+        resize->window = window;
+        CHECK(!GUIWindow::handle_window_event(resize.object(), window, s.gui));
         auto key = new_object<Window::WindowKeyDownEvent>();
         key->window = window;
         key->key = KeyCode::tab;
         s.gui->request_redraw(0.5);
-        // The application receives the original event and can schedule a frame independently.
-        void(*previous_handler)(object_t, void*) = nullptr;
-        void* previous_userdata = nullptr;
-        Window::get_event_handler(&previous_handler, &previous_userdata);
-        object_t forwarded = nullptr;
-        Window::set_event_handler([](object_t event, void* userdata)
-        {
-            *(object_t*)userdata = event;
-        }, &forwarded);
-        GUIWindow::install_window_event_handler(&adapter);
-        void(*handler)(object_t, void*) = nullptr;
-        void* userdata = nullptr;
-        Window::get_event_handler(&handler, &userdata);
-        handler(key.object(), userdata);
-        GUIWindow::uninstall_window_event_handler(&adapter);
-        Window::set_event_handler(previous_handler, previous_userdata);
-        CHECK(forwarded == key.object());
+        CHECK(GUIWindow::handle_window_event(key.object(), window, s.gui));
+        CHECK(GUIWindow::get_redraw_timeout_ms(s.gui, s.gui->get_frame_desc().time) == 500);
         CHECK(s.gui->get_redraw_request().type == GUI::RedrawRequestType::timed);
         CHECK(s.gui->get_redraw_request().delay == 0.5);
         GUI::InputEvent direct;
@@ -660,7 +676,8 @@ int main()
         {"nested scrolling skips inner views without overflow", nested_scroll_views},
         {"touch color picking and floating dock manipulation", color_picker_and_docking},
         {"touch menus remain open under passive mouse hover", touch_menu_keeps_passive_mouse_hover},
-        {"Window to GUI adapter keeps touch events independent", window_adapter_preserves_touch}
+        {"GUIWindow converts redraw deadlines to event wait timeouts", gui_window_redraw_timeout},
+        {"Window input keeps touch events independent", window_input_preserves_touch}
     };
     usize failures = 0;
     for(const Test& test : tests)
