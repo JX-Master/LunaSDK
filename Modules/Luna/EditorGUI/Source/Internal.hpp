@@ -143,11 +143,16 @@ namespace Luna
                 GUI::paint_order_id_t paint_order_id);
 
             VG::TextAlignment text_alignment(TextAlignment alignment);
-            f32 smooth_step(f32 current, f32 target, f32 speed, f32 delta_time);
             void set_flex_layout(GUI::IContext* context, const GUI::ElementHandle& element,
                 const GUI::FlexLayoutDesc& source, GUI::LayoutAxis axis);
             id_t derived_id(id_t id, const c8* salt);
 
+            Ref<PopupState> popup_state(GUI::IContext* context, id_t id, bool create);
+            void resolve_tooltip_action(GUI::IContext* context, id_t id, TooltipAction& action);
+            bool resolve_combo_action(GUI::IContext* context, id_t id, ComboAction& action);
+            struct MenuAction;
+            bool resolve_menu_action(GUI::IContext* context, id_t id, MenuAction& action, bool touch_navigation);
+            void record_menu_click_query(GUI::IContext* context, const GUI::ElementHandle& item);
             bool resolve_input_text_action(GUI::IContext* context, TextInputAction& action);
             bool resolve_slider_float_action(GUI::IContext* context, SliderFloatAction& action);
             bool resolve_slider_int_action(GUI::IContext* context, SliderIntAction& action);

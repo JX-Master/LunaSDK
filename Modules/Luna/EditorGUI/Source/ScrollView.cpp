@@ -117,7 +117,7 @@ namespace Luna
                 const GUI::Element* viewport = context->find_element(data->viewport_id);
                 const GUI::Element* bar = context->find_element(element.id);
                 if(!viewport || !bar) return paint_order_id;
-                f32 visibility = data->mode == ScrollBarMode::always_visible ? 1.0f : data->state->visibility;
+                f32 visibility = data->mode == ScrollBarMode::always_visible ? 1.0f : data->state->visibility.value;
                 Float2U viewport_size(viewport->layout_result.rect.width - viewport->layout.padding.x -
                     viewport->layout.padding.z, viewport->layout_result.rect.height - viewport->layout.padding.y -
                     viewport->layout.padding.w);
@@ -222,31 +222,38 @@ namespace Luna
                 resolve_bar(action.vertical_bar_id, true);
                 state.offset.x = action.desc.horizontal ? clamp(state.offset.x, 0.0f, maximum.x) : 0.0f;
                 state.offset.y = action.desc.vertical ? clamp(state.offset.y, 0.0f, maximum.y) : 0.0f;
-                f32 delta_time = max(context->get_frame_desc().delta_time, 0.0f);
-                if(action.desc.scrollbar_mode == ScrollBarMode::always_visible)
+                const bool overflow = (action.desc.horizontal && maximum.x > 0.5f) ||
+                    (action.desc.vertical && maximum.y > 0.5f);
+                if(action.desc.scrollbar_mode == ScrollBarMode::always_visible || !overflow)
                 {
-                    state.visibility = 1.0f;
+                    state.visibility.update(context, overflow ? 1.0f : 0.0f, 0.0);
+                    state.hide_time = 0.0;
+                    state.held = false;
                 }
                 else
                 {
+                    const f64 now = context->get_frame_desc().time;
                     bool pointer_motion_inside = contains(viewport->layout_result.rect, context->get_pointer_position()) &&
                         (context->get_pointer_delta().x != 0.0f || context->get_pointer_delta().y != 0.0f);
-                    bool scrollbar_hovered = context->get_interaction_state(action.horizontal_bar_id).hovered ||
-                        context->get_interaction_state(action.vertical_bar_id).hovered;
-                    if(activity || pointer_motion_inside || scrollbar_hovered)
+                    auto held = [&](id_t id)
                     {
-                        state.idle_time = 0.0f;
-                        state.visibility = smooth_step(state.visibility, 1.0f, 14.0f, delta_time);
-                    }
-                    else
-                    {
-                        state.idle_time += delta_time;
-                        f32 target = state.idle_time > 0.85f ? 0.0f : 1.0f;
-                        state.visibility = smooth_step(state.visibility, target, 8.0f, delta_time);
-                    }
+                        GUI::InteractionState interaction = context->get_interaction_state(id);
+                        return interaction.hovered || interaction.active;
+                    };
+                    bool holding = held(action.horizontal_bar_id) || held(action.vertical_bar_id) || pan->alive(context);
+                    if(activity || pointer_motion_inside || state.held) state.hide_time = now + 0.85;
+                    state.held = holding;
+                    bool show = holding || now < state.hide_time;
+                    state.visibility.update(context, show ? 1.0f : 0.0f, show ? 0.12 : 0.2, true,
+                        show ? now : state.hide_time);
+                    if(show && !holding) context->request_redraw(state.hide_time - now);
                 }
                 action.layout_desc->scroll_offset = state.offset;
-                return old_offset.x != state.offset.x || old_offset.y != state.offset.y;
+                bool moved = old_offset != state.offset;
+                // Re-hit-test stationary pointers against the newly scrolled content.
+                if(moved && context->get_interaction_state(action.id).subtree_hovered)
+                    context->request_redraw();
+                return moved;
             }
         }
 
@@ -342,7 +349,7 @@ namespace Luna
                 context->end_element();
             };
             bool visible = scope.data->desc.scrollbar_mode == ScrollBarMode::always_visible ||
-                scope.data->state->visibility > 0.01f;
+                scope.data->state->visibility.value > 0.01f;
             if(scope.data->desc.horizontal)
             {
                 add_bar(scope.data->horizontal_bar_id, false, visible);

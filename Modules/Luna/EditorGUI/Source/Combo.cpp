@@ -18,7 +18,6 @@ namespace Luna
         struct ComboDrawData
         {
             c8* selected = nullptr;
-            Float4U background;
             Float4U border;
             Float4U text_color;
             f32 radius = 0.0f;
@@ -83,13 +82,46 @@ namespace Luna
             ComboDrawData* data = (ComboDrawData*)userdata;
             if(!data) return paint_order_id;
             draw_combo_rect(context, data->border, data->radius, paint_order_id);
-            draw_combo_rect(context, data->background, max(data->radius - 1.0f, 0.0f),
+            bool hovered = context->get_interaction_state(element.id).hovered;
+            Float4U background = Internal::style_color(context, element,
+                data->open ? "gui.combo.background_open" : (hovered ? "gui.combo.background_hovered" :
+                "gui.combo.background"), data->open ? Float4U(0.16f, 0.25f, 0.38f, 1.0f) :
+                (hovered ? Float4U(0.13f, 0.18f, 0.26f, 1.0f) : Float4U(0.10f, 0.13f, 0.18f, 1.0f)));
+            draw_combo_rect(context, background, max(data->radius - 1.0f, 0.0f),
                 paint_order_id + 1, RectF(1.0f, 1.0f, -2.0f, -2.0f));
             Name font = Internal::style_name(context, element, "gui.font");
             draw_combo_text(context, RectF(12.0f, 0.0f, -44.0f, 0.0f), data->selected,
                 font, data->text_color, data->font_size, paint_order_id + 2);
             draw_combo_chevron(context, data->text_color, data->open, paint_order_id + 2);
             return paint_order_id + 2;
+        }
+
+        bool Internal::resolve_combo_action(GUI::IContext* context, id_t id, ComboAction& action)
+        {
+            if(is_popup_open(context, action.popup_id))
+            {
+                id_t scope = derived_id(id, "combo.item");
+                for(usize i = 0; i < action.item_count; ++i)
+                {
+                    if(!context->get_interaction_state(GUI::make_scoped_id(scope, (u64)i + 1)).clicked) continue;
+                    // The binding can be a local variable in the caller's build function.
+                    action.placement->pending_item = (i32)i;
+                    close_popup(context, action.popup_id);
+                    return action.value_changed;
+                }
+            }
+            GUI::InteractionState interaction = context->get_interaction_state(id);
+            if(interaction.clicked)
+            {
+                if(is_popup_open(context, action.popup_id)) close_popup(context, action.popup_id);
+                else
+                {
+                    action.placement->position = interaction.clicked_screen_position - interaction.clicked_element_position;
+                    action.placement->position.y += interaction.clicked_element_rect.height;
+                    open_popup(context, action.popup_id);
+                }
+            }
+            return action.value_changed;
         }
 
         LUNA_EDITOR_GUI_API GUI::ElementHandle combo(GUI::IContext* context, id_t id, const c8* label,
@@ -99,34 +131,23 @@ namespace Luna
             if(current_item && !items.empty()) *current_item = clamp(*current_item, 0, (i32)items.size() - 1);
             id_t popup_id = Internal::derived_id(id, "combo.popup");
             Ref<Internal::PopupPlacementState> state = Internal::widget_state<Internal::PopupPlacementState>(context, id);
-            for(usize i = 0; i < items.size(); ++i)
+            if(desc.enabled && current_item && !items.empty())
             {
-                id_t item_id = GUI::make_scoped_id(Internal::derived_id(id, "combo.item"), (u64)i + 1);
-                if(desc.enabled && context->get_interaction_state(item_id).clicked)
+                auto* action = Internal::allocate_frame<Internal::ComboAction>(context);
+                action->popup_id = popup_id;
+                if(state->pending_item >= 0 && (usize)state->pending_item < items.size())
                 {
-                    if(current_item) *current_item = (i32)i;
-                    close_popup(context, popup_id);
+                    action->value_changed = *current_item != state->pending_item;
+                    *current_item = state->pending_item;
                 }
+                action->item_count = items.size();
+                action->placement = state.get();
+                Internal::add_action(context, Internal::ActionType::combo, id, action);
             }
-            GUI::InteractionState interaction = context->get_interaction_state(id);
-            if(desc.enabled && interaction.clicked && current_item && !items.empty())
-            {
-                if(is_popup_open(context, popup_id)) close_popup(context, popup_id);
-                else
-                {
-                    state->position.x = interaction.clicked_screen_position.x - interaction.clicked_element_position.x;
-                    state->position.y = interaction.clicked_screen_position.y - interaction.clicked_element_position.y +
-                        interaction.clicked_element_rect.height;
-                    open_popup(context, popup_id);
-                }
-            }
+            state->pending_item = -1;
             bool open = is_popup_open(context, popup_id);
             GUI::ElementHandle preview = Internal::begin_element(context, id, label ? label : "Combo", layout);
             Internal::set_interactable(context, preview, desc.enabled);
-            Float4U background = Internal::style_color(context, preview,
-                open ? "gui.combo.background_open" : (interaction.hovered ? "gui.combo.background_hovered" :
-                "gui.combo.background"), open ? Float4U(0.16f, 0.25f, 0.38f, 1.0f) :
-                (interaction.hovered ? Float4U(0.13f, 0.18f, 0.26f, 1.0f) : Float4U(0.10f, 0.13f, 0.18f, 1.0f)));
             Float4U border = Internal::style_color(context, preview, "gui.combo.border",
                 Float4U(0.24f, 0.30f, 0.38f, 1.0f));
             Float4U text_color = Internal::style_color(context, preview, "gui.combo.text",
@@ -137,7 +158,6 @@ namespace Luna
             if(current_item && *current_item >= 0 && (usize)*current_item < items.size()) selected = items[(usize)*current_item];
             ComboDrawData* draw_data = Internal::allocate_frame<ComboDrawData>(context);
             draw_data->selected = Internal::copy_frame_string(context, selected);
-            draw_data->background = background;
             draw_data->border = border;
             draw_data->text_color = text_color;
             draw_data->radius = radius;
@@ -164,6 +184,7 @@ namespace Luna
                 GUI::ElementHandle popup;
                 if(begin_popup(context, popup_id, popup_desc, &popup))
                 {
+                    Internal::frame_state(context)->popup_stack.back().action->owner = id;
                     GUI::LayoutConfig list_layout;
                     list_layout.width.kind = GUI::SizeKind::percent;
                     list_layout.width.value = 1.0f;

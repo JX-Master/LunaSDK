@@ -393,8 +393,11 @@ namespace Luna
         //! @return Returns value and relayout changes produced by package controls.
         //! @remark Call this after input routing and before final draw command generation. If relayout is requested,
         //! apply layout to the layer root again before generating draw commands.
-        //! Values bound to widgets by pointer or reference must remain valid through this call and the subsequent
-        //! GUI draw-command generation for the current frame.
+        //! Supply a monotonic @ref GUI::FrameDesc::time on every update. Widgets submit their own animation,
+        //! timer and tree rebuild requests to the GUI context. Read @ref GUI::IContext::get_redraw_request
+        //! after generating draw commands. The application schedules input and application changes separately.
+        //! Unless a widget documents a shorter lifetime, values bound by pointer or reference must remain valid
+        //! through this call and the subsequent GUI draw-command generation for the current frame.
         LUNA_EDITOR_GUI_API ResolveResult resolve_interactions(GUI::IContext* context);
 
         //! Applies layout to one GUI subtree.
@@ -410,6 +413,8 @@ namespace Luna
         //! @return Returns `true` if @p item identifies an element in the current context generation.
         LUNA_EDITOR_GUI_API bool is_item_valid(GUI::IContext* context, const GUI::ElementHandle& item);
         //! Checks whether an element was clicked by the primary pointer.
+        //! @remark Query after input routing to read this update's click. During construction the latest routing
+        //! pass belongs to the previous update.
         //! @param[in] context The GUI context that owns @p item.
         //! @param[in] item The element to query.
         //! @return Returns `true` if @p item produced a primary click during the latest input routing pass.

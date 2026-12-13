@@ -210,7 +210,7 @@ namespace Luna
                 command.shape.bounds = bounds;
             }
 
-            static Ref<PopupState> popup_state(GUI::IContext* context, id_t id, bool create)
+            Ref<PopupState> popup_state(GUI::IContext* context, id_t id, bool create)
             {
                 id_t state_id = GUI::make_state_id<PopupState>(id);
                 if(object_t object = context->get_state(state_id))
@@ -332,15 +332,19 @@ namespace Luna
         {
             luassert(context && id);
             Ref<Internal::PopupState> state = Internal::popup_state(context, id, true);
+            if(state->open) return;
             state->open = true;
-            lupanic_if_failed(context->set_state(GUI::make_state_id<Internal::PopupState>(id), state.object(),
-                GUI::StateLifetime::context));
+            context->request_redraw();
         }
 
         LUNA_EDITOR_GUI_API void close_popup(GUI::IContext* context, id_t id)
         {
             luassert(context && id);
+            Ref<Internal::PopupState> state = Internal::popup_state(context, id, false);
+            if(!state || !state->open) return;
             context->clear_state(GUI::make_state_id<Internal::PopupState>(id));
+            if(state->active_submenu) close_popup(context, state->active_submenu);
+            context->request_redraw();
         }
 
         LUNA_EDITOR_GUI_API bool is_popup_open(GUI::IContext* context, id_t id)
@@ -373,12 +377,15 @@ namespace Luna
             auto* draw_data = (Internal::PopupPanelDrawData*)context->get_draw_config(root).userdata;
             draw_data->show_arrow = desc.show_arrow;
             draw_data->arrow_target_rect = desc.arrow_target_rect;
-            Ref<Internal::PopupState> state = Internal::popup_state(context, id, true);
-            state->flags = desc.flags;
             Ref<Internal::FrameState> frame = Internal::frame_state(context);
             Internal::PopupBuildScope scope;
             scope.popup_id = id;
             scope.root = root;
+            scope.action = Internal::allocate_frame<Internal::PopupAction>(context);
+            scope.action->id = id;
+            scope.action->root = root;
+            scope.action->flags = desc.flags;
+            if(!frame->popup_stack.empty()) scope.action->parent = frame->popup_stack.back().action;
             frame->popup_stack.push_back(scope);
             if(out_handle) *out_handle = root;
             return true;
@@ -405,15 +412,34 @@ namespace Luna
                     auto* draw_data = (Internal::PopupPanelDrawData*)draw.userdata;
                     Internal::configure_popover(context, popup, *draw_data);
                 }
-                Ref<Internal::PopupState> state = Internal::popup_state(context, scope.popup_id, true);
-                Internal::PopupAction* action = Internal::allocate_frame<Internal::PopupAction>(context);
-                action->id = scope.popup_id;
-                action->root = popup;
-                action->flags = state->flags;
-                Internal::add_action(context, Internal::ActionType::popup, scope.popup_id, action);
+                Internal::add_action(context, Internal::ActionType::popup, scope.popup_id, scope.action);
+                Ref<Internal::PopupState> state = Internal::popup_state(context, scope.popup_id, false);
+                if(state && state->close_after_build) close_popup(context, scope.popup_id);
             }
             lucatchret;
             return ok;
+        }
+
+        void Internal::resolve_tooltip_action(GUI::IContext* context, id_t id, TooltipAction& action)
+        {
+            TooltipState& state = *action.state;
+            GUI::InteractionState interaction = context->get_interaction_state(action.owner);
+            if(!action.owner || !(interaction.hovered || interaction.subtree_hovered))
+            {
+                state.hovered_owner = 0;
+                if(action.visible) context->request_redraw();
+                return;
+            }
+            const f64 now = context->get_frame_desc().time;
+            if(state.hovered_owner != action.owner)
+            {
+                state.hovered_owner = action.owner;
+                state.hover_start_time = now;
+            }
+            const f64 due = state.hover_start_time + action.delay;
+            if(now < due) context->request_redraw(due - now);
+            else if(!action.visible) context->request_redraw();
+            else context->set_layer_screen_position(id, context->get_pointer_position() + action.offset);
         }
 
         LUNA_EDITOR_GUI_API bool begin_tooltip(GUI::IContext* context, id_t id,
@@ -421,18 +447,15 @@ namespace Luna
         {
             luassert(context && id);
             Ref<Internal::TooltipState> state = Internal::widget_state<Internal::TooltipState>(context, id);
-            GUI::InteractionState interaction = context->get_interaction_state(owner.id);
-            bool hovered = owner.id && (interaction.hovered || interaction.subtree_hovered);
-            if(hovered && state->hovered_owner == owner.id)
-            {
-                state->hover_time += max(context->get_frame_desc().delta_time, 0.0f);
-            }
-            else
-            {
-                state->hovered_owner = hovered ? owner.id : 0;
-                state->hover_time = 0.0f;
-            }
-            if(!hovered || state->hover_time < max(desc.delay, 0.0f))
+            auto* action = Internal::allocate_frame<Internal::TooltipAction>(context);
+            action->owner = owner.id;
+            action->state = state.get();
+            action->delay = max(desc.delay, 0.0f);
+            action->offset = desc.offset;
+            action->visible = owner.id && state->hovered_owner == owner.id &&
+                context->get_frame_desc().time >= state->hover_start_time + action->delay;
+            Internal::add_action(context, Internal::ActionType::tooltip, id, action);
+            if(!action->visible)
             {
                 if(out_handle) *out_handle = GUI::ElementHandle();
                 return false;

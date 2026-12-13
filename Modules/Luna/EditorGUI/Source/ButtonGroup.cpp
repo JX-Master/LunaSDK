@@ -143,7 +143,7 @@ namespace Luna
                     Float4U(0.16f, 0.35f, 0.58f, 1.0f));
                 if(data->state)
                 {
-                    if(RV result = draw_item_surface(data->state->animated_index,
+                    if(RV result = draw_item_surface(data->state->animated_index.value,
                         selected_color, true); failed(result))
                     {
                         return result.errcode();

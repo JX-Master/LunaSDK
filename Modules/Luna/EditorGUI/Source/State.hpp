@@ -47,6 +47,18 @@ namespace Luna
                 void reset() { source = 0; }
             };
 
+            struct Animation
+            {
+                f32 value = 0.0f;
+                f32 start = 0.0f;
+                f32 target = 0.0f;
+                f64 start_time = 0.0;
+                bool initialized = false;
+
+                void update(GUI::IContext* context, f32 next, f64 duration, bool animate_initial = false,
+                    f64 trigger_time = -1.0);
+            };
+
             enum class ActionType : u8
             {
                 button,
@@ -63,6 +75,9 @@ namespace Luna
                 tab_bar,
                 table,
                 popup,
+                tooltip,
+                combo,
+                menu,
                 color_edit,
                 dock_space
             };
@@ -116,6 +131,7 @@ namespace Luna
                 i32 set_value = 0;
                 bool enabled = true;
                 bool selected = false;
+                bool animate_hover = false;
                 struct ChoiceVisualState* state = nullptr;
             };
 
@@ -201,6 +217,7 @@ namespace Luna
             {
                 GUI::id_t id = 0;
                 i32* selected_index = nullptr;
+                i32 built_index = -1;
                 bool enabled = true;
                 TabBarFittingMode fitting_mode = TabBarFittingMode::none;
                 struct TabState* state = nullptr;
@@ -215,6 +232,8 @@ namespace Luna
                 GUI::TableTrackDesc* mutable_columns = nullptr;
                 GUI::id_t* splitter_ids = nullptr;
                 usize splitter_count = 0;
+                f32 skipped_above = -1.0f;
+                f32 skipped_below = F32_MAX;
             };
 
             struct PopupAction
@@ -222,6 +241,25 @@ namespace Luna
                 id_t id = 0;
                 GUI::ElementHandle root;
                 PopupFlag flags = PopupFlag::none;
+                id_t owner = 0;
+                PopupAction* parent = nullptr;
+            };
+
+            struct TooltipAction
+            {
+                id_t owner = 0;
+                f64 delay = 0.0;
+                Float2U offset;
+                bool visible = false;
+                struct TooltipState* state = nullptr;
+            };
+
+            struct ComboAction
+            {
+                id_t popup_id = 0;
+                bool value_changed = false;
+                usize item_count = 0;
+                struct PopupPlacementState* placement = nullptr;
             };
 
             struct ColorEditAction
@@ -270,9 +308,8 @@ namespace Luna
                 u32 child1 = U32_MAX;
                 Vector<id_t> tabs;
                 id_t selected_tab = 0;
-                f32 tab_indicator_x = 0.0f;
-                f32 tab_indicator_width = 0.0f;
-                bool tab_indicator_initialized = false;
+                Animation tab_indicator_x;
+                Animation tab_indicator_width;
                 RectF rect;
                 RectF splitter_rect;
             };
@@ -397,13 +434,15 @@ namespace Luna
                 u32 row_previous_last_child = GUI::INVALID_ELEMENT;
                 u32 max_columns = 0;
                 f32 overscan_y = 0.0f;
+                f32 skipped_above = -1.0f;
+                f32 skipped_below = F32_MAX;
             };
 
             struct PopupBuildScope
             {
                 id_t popup_id = 0;
                 GUI::ElementHandle root;
-                id_t hovered_menu_item = 0;
+                PopupAction* action = nullptr;
             };
 
             struct MenuBarBuildScope
@@ -431,32 +470,25 @@ namespace Luna
 
             struct [[Luna::struct("{66221FD7-35D2-4A64-816B-A9838E47621E}")]] ButtonGroupState
             {
-                f32 animated_index = 0.0f;
-                f32 animation_start_index = 0.0f;
-                f32 animation_target_index = 0.0f;
-                f32 animation_elapsed = 0.0f;
-                bool initialized = false;
+                Animation animated_index;
             };
 
             struct [[Luna::struct("{08C40325-AE0B-4307-A1BB-5A227A647E41}")]] ButtonVisualState
             {
-                f32 hovered = 0.0f;
-                f32 active = 0.0f;
+                Animation hovered;
+                Animation active;
             };
 
             struct [[Luna::struct("{CC2C00CD-195D-47D6-9C2E-516A50C8C1B1}")]] ChoiceVisualState
             {
-                f32 hovered = 0.0f;
-                f32 active = 0.0f;
-                f32 selected = 0.0f;
-                bool initialized = false;
+                Animation hovered;
+                Animation selected;
             };
 
             struct [[Luna::struct("{656D0143-755B-4F46-A471-27B0049B2DCE}")]] DisclosureState
             {
                 bool open = true;
                 bool initialized = false;
-                f32 animation = 1.0f;
             };
 
             struct [[Luna::struct("{29355D28-48C6-457F-A396-F0459D4CC029}")]] DragState
@@ -477,7 +509,9 @@ namespace Luna
                 usize cursor = 0;
                 usize selection_anchor = USIZE_MAX;
                 bool selecting = false;
-                f32 blink_time = 0.0f;
+                f64 blink_start_time = 0.0;
+                bool blinking = false;
+                bool caret_visible = false;
                 f32 scroll_x = 0.0f;
             };
 
@@ -496,16 +530,14 @@ namespace Luna
             struct [[Luna::struct("{650D6CB0-0784-4012-9035-31D71C2A70D4}")]] ScrollState
             {
                 Float2U offset = Float2U(0.0f);
-                f32 visibility = 0.0f;
-                f32 idle_time = 0.0f;
-                bool dragging_horizontal = false;
-                bool dragging_vertical = false;
+                Animation visibility;
+                f64 hide_time = 0.0;
+                bool held = false;
             };
 
             struct [[Luna::struct("{060E52A8-BA28-4CA5-8F80-1B41DF0BAF12}")]] TabState
             {
-                f32 animated_index = 0.0f;
-                bool initialized = false;
+                Animation animated_index;
                 Vector<GUI::id_t> header_ids;
                 Vector<String> header_labels;
             };
@@ -526,17 +558,20 @@ namespace Luna
             struct [[Luna::struct("{7A960E14-A855-4E01-97E1-A32ECC2518D9}")]] PopupState
             {
                 bool open = false;
-                PopupFlag flags = PopupFlag::none;
+                bool close_after_build = false;
+                id_t active_submenu = 0;
             };
 
             struct [[Luna::struct("{A93C2B07-43B7-4627-88E1-FDD26DF88FFF}")]] TooltipState
             {
                 id_t hovered_owner = 0;
-                f32 hover_time = 0.0f;
+                f64 hover_start_time = 0.0;
             };
 
             struct [[Luna::struct("{FF49D59C-89E8-4F2D-893F-93FB877335C3}")]] PopupPlacementState
             {
+                i32 pending_item = -1;
+                bool hovered = false;
                 Float2U position = Float2U(0.0f);
             };
 

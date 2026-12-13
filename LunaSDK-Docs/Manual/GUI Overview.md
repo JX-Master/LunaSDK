@@ -193,7 +193,7 @@ context->pop_layer();
 ```
 
 ### Use a high-level package
-Most applications should use `Luna::EditorGUI` or another immediate API package for normal controls.
+Most applications should use `Luna::EditorGUI` or another immediate API package for normal controls. See [[EditorGUI On-demand Redrawing]] for control timing, interaction resolution and tree rebuilds.
 
 ```cpp
 GUI::ElementHandle row = EditorGUI::begin_h_layout(

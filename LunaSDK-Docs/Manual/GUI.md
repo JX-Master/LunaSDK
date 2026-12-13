@@ -6,6 +6,7 @@ The bundled `EditorGUI` module is the higher-level package for controls and edit
 
 - [[GUI Overview]]
 - [[GUI On-demand Redrawing]]
+- [[EditorGUI On-demand Redrawing]]
 - [[GUI Elements and Layers]]
 - [[GUI Layout]]
 - [[GUI Input and Interaction]]

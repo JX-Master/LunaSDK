@@ -85,7 +85,7 @@ namespace Luna
             {
                 ChoiceData* data = (ChoiceData*)userdata;
                 if(!data || !data->state) return paint_order_id;
-                f32 selected = data->state->selected;
+                f32 selected = data->state->selected.value;
                 Float4U text_color = data->enabled ? style_color(context, element, "gui.text.color",
                     Float4U(0.86f, 0.88f, 0.92f, 1.0f)) : style_color(context, element, "gui.text.disabled",
                     Float4U(0.48f, 0.52f, 0.58f, 1.0f));
@@ -99,7 +99,7 @@ namespace Luna
                         Float4U(0.13f, 0.19f, 0.27f, 1.0f));
                     Float4U transparent_hovered = hovered;
                     transparent_hovered.w = 0.0f;
-                    Float4U color = mix_color(transparent_hovered, hovered, data->state->hovered);
+                    Float4U color = mix_color(transparent_hovered, hovered, data->state->hovered.value);
                     color = mix_color(color, background, selected);
                     if(color.w > 0.001f)
                     {
@@ -271,6 +271,8 @@ namespace Luna
                     default: break;
                     }
                 }
+                // An earlier radio button may share this binding.
+                if(changed && action.operation == ChoiceOperation::set_int) context->request_redraw();
                 bool selected = action.selected;
                 if(action.operation == ChoiceOperation::toggle_bool || action.operation == ChoiceOperation::set_bool)
                     selected = action.bool_value ? *action.bool_value : selected;
@@ -278,18 +280,14 @@ namespace Luna
                     selected = action.int_value ? *action.int_value == action.set_value : selected;
                 if(action.state)
                 {
-                    if(!action.state->initialized)
+                    action.state->selected.update(context, selected ? 1.0f : 0.0f, 0.15);
+                    if(action.animate_hover)
                     {
-                        action.state->selected = selected ? 1.0f : 0.0f;
-                        action.state->initialized = true;
+                        bool hovered = action.enabled && context->get_interaction_state(action.id).hovered;
+                        // A fully selected background covers the hover color.
+                        f64 duration = action.state->selected.value == 1.0f ? 0.0 : 0.12;
+                        action.state->hovered.update(context, hovered ? 1.0f : 0.0f, duration, true);
                     }
-                    f32 dt = max(context->get_frame_desc().delta_time, 0.0f);
-                    GUI::InteractionState interaction = context->get_interaction_state(action.id);
-                    action.state->hovered = smooth_step(action.state->hovered,
-                        action.enabled && interaction.hovered ? 1.0f : 0.0f, 12.0f, dt);
-                    action.state->active = smooth_step(action.state->active,
-                        action.enabled && interaction.active ? 1.0f : 0.0f, 18.0f, dt);
-                    action.state->selected = smooth_step(action.state->selected, selected ? 1.0f : 0.0f, 14.0f, dt);
                 }
                 return changed;
             }
@@ -323,6 +321,7 @@ namespace Luna
                 action->int_value = int_value;
                 action->set_value = set_value;
                 action->enabled = desc.enabled;
+                action->animate_hover = kind == ChoiceKind::selectable;
                 action->selected = selected;
                 action->state = state.get();
                 add_action(context, ActionType::choice, id, action);

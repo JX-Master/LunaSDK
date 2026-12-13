@@ -196,11 +196,11 @@ namespace Luna
                         changed = true;
                     }
                 }
-                if(changed)
-                {
-                    *action.value = action.minimum + clamp(fraction, 0.0f, 1.0f) * (action.maximum - action.minimum);
-                }
-                return changed;
+                if(!changed) return false;
+                f32 value = action.minimum + clamp(fraction, 0.0f, 1.0f) * (action.maximum - action.minimum);
+                if(value == *action.value) return false;
+                *action.value = value;
+                return true;
             }
 
             bool resolve_slider_int_action(GUI::IContext* context, SliderIntAction& action)
@@ -219,12 +219,12 @@ namespace Luna
                         changed = true;
                     }
                 }
-                if(changed)
-                {
-                    *action.value = clamp((i32)round(action.minimum + clamp(fraction, 0.0f, 1.0f) *
-                        (f32)(action.maximum - action.minimum)), action.minimum, action.maximum);
-                }
-                return changed;
+                if(!changed) return false;
+                i32 value = clamp((i32)round(action.minimum + clamp(fraction, 0.0f, 1.0f) *
+                    (f32)(action.maximum - action.minimum)), action.minimum, action.maximum);
+                if(value == *action.value) return false;
+                *action.value = value;
+                return true;
             }
 
             static GUI::ElementHandle slider_common(GUI::IContext* context, id_t id,

@@ -111,6 +111,7 @@ namespace Luna
                 state.edit_text = buffer;
                 state.dragging = false;
                 state.editing = true;
+                context->request_redraw();
                 state.select_all = true;
                 context->focus_element(id);
             }
@@ -155,6 +156,7 @@ namespace Luna
                 if(cancel || accept || context->focused_element() != id)
                 {
                     state.editing = false;
+                    context->request_redraw();
                     state.select_all = false;
                 }
                 return changed;
@@ -208,7 +210,7 @@ namespace Luna
                 text_state->selection_anchor = 0;
                 text_state->cursor = state.edit_text.size();
                 text_state->selecting = false;
-                text_state->blink_time = 0.0f;
+                text_state->blinking = false;
                 state.select_all = false;
             }
 

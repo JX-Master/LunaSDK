@@ -89,7 +89,7 @@ namespace Luna
                     dot.radius = 2.5f;
                     context->draw(dot, paint_order_id + 1);
                 }
-                else if(data->state->animation > 0.5f)
+                else if(data->state->open)
                 {
                     disclosure_line(context, Float2U(x + 3.0f, -2.0f), Float2U(x + 8.0f, 3.0f), icon, 1.8f,
                         paint_order_id + 1);
@@ -128,13 +128,8 @@ namespace Luna
                 if(action.enabled && action.can_toggle && action.state && interaction.clicked && clicked_arrow)
                 {
                     action.state->open = !action.state->open;
+                    context->request_redraw();
                     changed = true;
-                }
-                if(action.state)
-                {
-                    action.state->animation = smooth_step(action.state->animation,
-                        action.state->open ? 1.0f : 0.0f, 14.0f,
-                        max(context->get_frame_desc().delta_time, 0.0f));
                 }
                 return changed;
             }
@@ -148,7 +143,6 @@ namespace Luna
                 if(!state->initialized)
                 {
                     state->open = always_open || (!leaf && desc.default_open);
-                    state->animation = state->open ? 1.0f : 0.0f;
                     state->initialized = true;
                 }
                 if(always_open) state->open = true;

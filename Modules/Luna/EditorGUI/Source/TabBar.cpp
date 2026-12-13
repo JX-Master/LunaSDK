@@ -133,10 +133,10 @@ namespace Luna
                     Float4U(0.08f, 0.10f, 0.13f, 1.0f));
                 context->draw(command, paint_order_id);
 
-                i32 left_index = clamp((i32)floor(action->state->animated_index), 0,
+                i32 left_index = clamp((i32)floor(action->state->animated_index.value), 0,
                     (i32)action->state->header_ids.size() - 1);
                 i32 right_index = clamp(left_index + 1, 0, (i32)action->state->header_ids.size() - 1);
-                f32 factor = action->state->animated_index - floor(action->state->animated_index);
+                f32 factor = action->state->animated_index.value - floor(action->state->animated_index.value);
                 auto position = [&](i32 index, f32& x, f32& width)
                 {
                     x = 0.0f;
@@ -208,16 +208,8 @@ namespace Luna
                     }
                 }
                 *action.selected_index = clamp(*action.selected_index, 0, (i32)action.state->header_ids.size() - 1);
-                if(!action.state->initialized)
-                {
-                    action.state->animated_index = (f32)*action.selected_index;
-                    action.state->initialized = true;
-                }
-                else
-                {
-                    action.state->animated_index = smooth_step(action.state->animated_index,
-                        (f32)*action.selected_index, 10.0f, context->get_frame_desc().delta_time);
-                }
+                if(action.built_index != *action.selected_index) context->request_redraw();
+                action.state->animated_index.update(context, (f32)*action.selected_index, 0.2);
                 return changed;
             }
         }
@@ -290,6 +282,7 @@ namespace Luna
             bool selected = index == *scope.data->selected_index;
             if(selected)
             {
+                scope.data->built_index = index;
                 GUI::LayoutConfig content_layout;
                 content_layout.width.kind = GUI::SizeKind::percent;
                 content_layout.width.value = 1.0f;

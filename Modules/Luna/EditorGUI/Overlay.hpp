@@ -15,10 +15,12 @@ namespace Luna
     namespace EditorGUI
     {
         //! Opens a popup. A matching @ref begin_popup observes this request immediately when called later in the frame.
+        //! @remark A transition from closed to open requests another update. Opening an open popup has no effect.
         //! @param[in] context The GUI context that owns the popup state.
         //! @param[in] id Stable popup ID.
         LUNA_EDITOR_GUI_API void open_popup(GUI::IContext* context, id_t id);
         //! Closes a popup and clears its persistent open state.
+        //! @remark Closing an open popup requests a rebuild to remove its layer and any open submenus.
         //! @param[in] context The GUI context that owns the popup state.
         //! @param[in] id Stable popup ID.
         LUNA_EDITOR_GUI_API void close_popup(GUI::IContext* context, id_t id);
@@ -44,6 +46,8 @@ namespace Luna
         LUNA_EDITOR_GUI_API RV end_popup(GUI::IContext* context, const GUI::ElementHandle& popup, const RectF& rect);
 
         //! Begins a delayed tooltip layer for an owner element.
+        //! @remark Submit every update, including while hidden. The current routing pass starts or cancels the
+        //! hover deadline during @ref resolve_interactions.
         //! @param[in] context The GUI context receiving the tooltip layer.
         //! @param[in] id Stable tooltip and layer ID.
         //! @param[in] owner Element whose continuous hover state controls tooltip visibility.
@@ -76,6 +80,8 @@ namespace Luna
         //! @param[in] id Stable combo ID.
         //! @param[in] label Optional debug label.
         //! @param[in,out] current_item Selected zero-based item index. Non-empty lists clamp this value during submission.
+        //! A selection requests a rebuild. The next call for this ID applies the selected index before returning.
+        //! The pointer need only remain valid for the duration of this call.
         //! @param[in] items Null-terminated UTF-8 item labels.
         //! @param[in] layout Layout configuration for the combo preview.
         //! @param[in] desc Combo interaction and popup sizing.
@@ -145,7 +151,8 @@ namespace Luna
         //! @param[in] context The GUI context receiving the item.
         //! @param[in] id Stable item ID.
         //! @param[in] label Null-terminated UTF-8 item label.
-        //! @param[in,out] selected Optional checked value toggled when the item is clicked.
+        //! @param[in,out] selected Optional checked value toggled during @ref resolve_interactions.
+        //! Keep the value alive until interaction resolution completes.
         //! @param[in] desc Item interaction, shortcut and disabled-state behavior.
         //! @param[in] layout Layout configuration for the item.
         //! @return Returns the created item element.

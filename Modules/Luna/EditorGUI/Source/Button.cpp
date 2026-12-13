@@ -34,7 +34,7 @@ namespace Luna
             {
                 ButtonData* data = (ButtonData*)userdata;
                 if(!data) return paint_order_id;
-                const f32 active = data->enabled && data->state ? data->state->active : 0.0f;
+                const f32 active = data->enabled && data->state ? data->state->active.value : 0.0f;
                 const f32 radius = style_scalar(context, element, "gui.button.radius", 4.0f);
                 const Float2U shadow_offset = style_vector2(context, element, "gui.shadow.offset", Float2U(3.0f));
                 const f32 shadow_softness = style_scalar(context, element, "gui.shadow.softness", 5.0f);
@@ -63,9 +63,9 @@ namespace Luna
                 if(data->enabled && data->state)
                 {
                     color = mix_color(color, style_color(context, element, "gui.button.background_hovered",
-                        Float4U(0.16f, 0.25f, 0.38f, 1.0f)), data->state->hovered);
+                        Float4U(0.16f, 0.25f, 0.38f, 1.0f)), data->state->hovered.value);
                     color = mix_color(color, style_color(context, element, "gui.button.background_active",
-                        Float4U(0.20f, 0.36f, 0.58f, 1.0f)), data->state->active);
+                        Float4U(0.20f, 0.36f, 0.58f, 1.0f)), data->state->active.value);
                 }
                 RoundedRectEffect& border = outer_effects[num_outer_effects++];
                 border.color = context->focused_element() == element.id ?

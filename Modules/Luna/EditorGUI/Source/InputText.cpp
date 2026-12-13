@@ -23,7 +23,6 @@ namespace Luna
                 String* value = nullptr;
                 c8* placeholder = nullptr;
                 bool enabled = true;
-                bool read_only = false;
                 GUI::FontDesc font;
                 TextInputState* state = nullptr;
             };
@@ -145,6 +144,8 @@ namespace Luna
                 }
                 String& value = *data->value;
                 TextInputState& state = *data->state;
+                const usize old_cursor = state.cursor;
+                const usize old_anchor = state.selection_anchor;
                 state.cursor = clamp_cursor(value, state.cursor);
                 if(!has_modifier(request.event.modifiers, GUI::KeyModifierFlag::shift))
                 {
@@ -171,7 +172,7 @@ namespace Luna
                 default:
                     return false;
                 }
-                state.blink_time = 0.0f;
+                if(old_cursor != state.cursor || old_anchor != state.selection_anchor) state.blinking = false;
                 return true;
             }
 
@@ -273,7 +274,7 @@ namespace Luna
                 command.vertical_alignment = VG::TextAlignment::center;
                 context->draw(command, paint_order_id + 4);
 
-                if(focused && !data->read_only && fmod(data->state->blink_time, 1.0f) < 0.55f)
+                if(focused && data->state->caret_visible)
                 {
                     f32 x = padding + cursor_x(*data->value, data->state->cursor, metrics) - data->state->scroll_x;
                     command = GUI::DrawCommand();
@@ -295,6 +296,9 @@ namespace Luna
                 String& value = *action.value;
                 TextInputState& state = *action.state;
                 state.cursor = clamp_cursor(value, state.cursor);
+                const usize old_cursor = state.cursor;
+                const usize old_anchor = state.selection_anchor;
+                bool restart_blink = !state.blinking;
                 bool changed = false;
                 bool focused = context->focused_element() == action.id;
                 Ref<InputOwner> input = input_owner(context, action.id);
@@ -309,14 +313,13 @@ namespace Luna
                         if(!has_modifier(event.modifiers, GUI::KeyModifierFlag::shift)) state.selection_anchor = cursor;
                         state.cursor = cursor;
                         state.selecting = true;
-                        state.blink_time = 0.0f;
+                        restart_blink = true;
                     }
                     else if(input_moved(event) && input->matches(event) && state.selecting && routed.has_element_position)
                     {
                         TextInputMetrics metrics(value, action.font, action.font_size);
                         state.cursor = cursor_from_x(value, routed.element_position.x - action.padding_x + state.scroll_x,
                             metrics);
-                        state.blink_time = 0.0f;
                     }
                     else if((input_released(event) || input_canceled(event)) && input->matches(event))
                     {
@@ -332,7 +335,6 @@ namespace Luna
                         value.insert(state.cursor, filtered);
                         state.cursor = clamp_cursor(value, state.cursor + filtered.size());
                         state.selection_anchor = USIZE_MAX;
-                        state.blink_time = 0.0f;
                         changed = true;
                     }
                     else if(focused && event.type == GUI::InputEventType::key_down)
@@ -405,17 +407,29 @@ namespace Luna
                         else if(event.key == KeyCode::enter || event.key == KeyCode::esc)
                         {
                             context->focus_element(0);
+                            focused = false;
                             state.selecting = false;
                             input->reset();
                         }
-                        state.blink_time = 0.0f;
                     }
                 }
                 if(!input->alive(context)) { input->reset(); state.selecting = false; }
-                if(focused)
+                focused = action.enabled && context->focused_element() == action.id;
+                state.blinking = focused && !action.read_only;
+                state.caret_visible = false;
+                if(state.blinking)
                 {
                     context->request_text_input(context->find_element_handle(action.id), (i32)state.cursor);
-                    state.blink_time += max(context->get_frame_desc().delta_time, 0.0f);
+                    const f64 now = context->get_frame_desc().time;
+                    if(restart_blink || changed || state.cursor != old_cursor || state.selection_anchor != old_anchor)
+                        state.blink_start_time = now;
+                    f64 cycle = state.blink_start_time + floor(now - state.blink_start_time);
+                    if(cycle + 1.0 <= now) cycle += 1.0;
+                    state.caret_visible = now < cycle + 0.55;
+                    context->request_redraw((state.caret_visible ? cycle + 0.55 : cycle + 1.0) - now);
+                }
+                if(focused)
+                {
                     const GUI::Element* element = context->find_element(action.id);
                     f32 available = element ? max(element->layout_result.rect.width - action.padding_x * 2.0f, 1.0f) : 1.0f;
                     TextInputMetrics updated_metrics(value, action.font, action.font_size);
@@ -444,7 +458,6 @@ namespace Luna
             data->value = &value;
             data->placeholder = desc.placeholder ? Internal::copy_frame_string(context, desc.placeholder) : nullptr;
             data->enabled = desc.enabled;
-            data->read_only = desc.read_only;
             data->font = Internal::resolve_font(context, element);
             data->state = state.get();
             GUI::NavigationConfig navigation;

@@ -51,7 +51,6 @@ namespace Luna
             ResolveResult result;
             if(!context) return result;
             Ref<Internal::FrameState> frame = Internal::frame_state(context);
-            f32 delta_time = max(context->get_frame_desc().delta_time, 0.0f);
             // Passive mouse hover must not replace a menu opened by touch. Actual mouse input restores hover navigation.
             Float2U mouse_delta = context->get_pointer_delta();
             if(mouse_delta.x != 0.0f || mouse_delta.y != 0.0f) frame->touch_navigation = false;
@@ -89,7 +88,17 @@ namespace Luna
                         if(action && test_flags(action->flags, PopupFlag::close_on_outside_click) &&
                             popup_action_layer(context, *action) > hit_layer)
                         {
-                            close_popup(context, action->id);
+                            // The opener toggles its own popup on release.
+                            bool on_owner = false;
+                            if(action->owner)
+                            {
+                                for(const auto& routed : context->get_routed_input_events(action->owner))
+                                {
+                                    if(Internal::input_pressed(routed.event) && routed.event.position == event.position)
+                                        on_owner = true;
+                                }
+                            }
+                            if(!on_owner) close_popup(context, action->id);
                         }
                     }
                 }
@@ -104,10 +113,10 @@ namespace Luna
                     if(action && action->state)
                     {
                         GUI::InteractionState interaction = context->get_interaction_state(action->id);
-                        action->state->hovered = Internal::smooth_step(action->state->hovered,
-                            action->enabled && interaction.hovered ? 1.0f : 0.0f, 12.0f, delta_time);
-                        action->state->active = Internal::smooth_step(action->state->active,
-                            action->enabled && interaction.active ? 1.0f : 0.0f, 18.0f, delta_time);
+                        action->state->hovered.update(context, interaction.hovered ? 1.0f : 0.0f,
+                            action->enabled ? 0.12 : 0.0, true);
+                        action->state->active.update(context, interaction.active ? 1.0f : 0.0f,
+                            action->enabled ? 0.08 : 0.0, true);
                     }
                     break;
                 }
@@ -128,39 +137,8 @@ namespace Luna
                             }
                         }
                     }
-                    if(!action->state->initialized)
-                    {
-                        action->state->animated_index = (f32)*action->selected_index;
-                        action->state->animation_start_index = action->state->animated_index;
-                        action->state->animation_target_index = action->state->animated_index;
-                        action->state->animation_elapsed = 0.0f;
-                        action->state->initialized = true;
-                    }
-                    else
-                    {
-                        f32 target = (f32)*action->selected_index;
-                        if(action->state->animation_target_index != target)
-                        {
-                            action->state->animation_start_index =
-                                action->state->animated_index;
-                            action->state->animation_target_index = target;
-                            action->state->animation_elapsed = 0.0f;
-                        }
-                        f32 duration = max(action->animation_duration, 0.0f);
-                        if(duration == 0.0f)
-                        {
-                            action->state->animated_index = target;
-                        }
-                        else
-                        {
-                            action->state->animation_elapsed = min(
-                                action->state->animation_elapsed + delta_time, duration);
-                            f32 t = action->state->animation_elapsed / duration;
-                            action->state->animated_index = smoothstep(
-                                action->state->animation_start_index,
-                                action->state->animation_target_index, t);
-                        }
-                    }
+                    action->state->animated_index.update(context, (f32)*action->selected_index,
+                        action->animation_duration);
                     break;
                 }
                 case Internal::ActionType::button_group_multi:
@@ -208,6 +186,17 @@ namespace Luna
                         *(Internal::TableAction*)record.data);
                     break;
                 case Internal::ActionType::popup:
+                    break;
+                case Internal::ActionType::tooltip:
+                    Internal::resolve_tooltip_action(context, record.id, *(Internal::TooltipAction*)record.data);
+                    break;
+                case Internal::ActionType::combo:
+                    result.value_changed |= Internal::resolve_combo_action(context, record.id,
+                        *(Internal::ComboAction*)record.data);
+                    break;
+                case Internal::ActionType::menu:
+                    result.value_changed |= Internal::resolve_menu_action(context, record.id,
+                        *(Internal::MenuAction*)record.data, frame->touch_navigation);
                     break;
                 case Internal::ActionType::color_edit:
                     result.value_changed |= Internal::resolve_color_edit_action(context,

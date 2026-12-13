@@ -31,7 +31,6 @@ namespace Luna
             struct PreviewData
             {
                 ColorBinding binding;
-                c8* hex = nullptr;
                 bool enabled = true;
             };
 
@@ -337,9 +336,20 @@ namespace Luna
                     paint_order_id, radius);
                 draw_rect(context, GUI::DrawCommandType::rounded_rect, RectF(1.0f, 1.0f, -2.0f, -2.0f), background,
                     paint_order_id + 1, max(radius - 1.0f, 0.0f));
-                draw_swatch(context, RectF(6.0f, 4.0f, 22.0f, 22.0f), read_color(data->binding), border,
+                c8 hex[16];
+                Float4U color = read_color(data->binding);
+                if(data->binding.value_count == 4)
+                {
+                    snprintf(hex, sizeof(hex), "#%02X%02X%02X%02X", color_to_u8(color.x), color_to_u8(color.y),
+                        color_to_u8(color.z), color_to_u8(color.w));
+                }
+                else
+                {
+                    snprintf(hex, sizeof(hex), "#%02X%02X%02X", color_to_u8(color.x), color_to_u8(color.y), color_to_u8(color.z));
+                }
+                draw_swatch(context, RectF(6.0f, 4.0f, 22.0f, 22.0f), color, border,
                     paint_order_id + 2);
-                draw_label(context, RectF(36.0f, 0.0f, -44.0f, 0.0f), data->hex,
+                draw_label(context, RectF(36.0f, 0.0f, -44.0f, 0.0f), hex,
                     style_color(context, element, data->enabled ? "gui.text.color" : "gui.text.disabled",
                     data->enabled ? Float4U(0.86f, 0.88f, 0.92f, 1.0f) : Float4U(0.48f, 0.52f, 0.58f, 1.0f)),
                     style_scalar(context, element, "gui.text.font_size", 15.0f), paint_order_id + 2);
@@ -527,6 +537,7 @@ namespace Luna
                 popup_desc.layout.height.value = popup_height;
                 GUI::ElementHandle popup;
                 if(!begin_popup(context, popup_id, popup_desc, &popup)) return;
+                frame_state(context)->popup_stack.back().action->owner = id;
                 GUI::LayoutConfig canvas_layout;
                 canvas_layout.width.kind = GUI::SizeKind::fixed;
                 canvas_layout.width.value = 456.0f;
@@ -714,20 +725,8 @@ namespace Luna
                 state->axis = clamp(state->axis, 0, 5);
                 GUI::ElementHandle preview = begin_element(context, id, label ? label : "Color Edit", layout);
                 set_interactable(context, preview, desc.enabled);
-                c8 hex[16];
-                Float4U color = read_color(binding);
-                if(binding.value_count == 4)
-                {
-                    snprintf(hex, sizeof(hex), "#%02X%02X%02X%02X", color_to_u8(color.x), color_to_u8(color.y),
-                        color_to_u8(color.z), color_to_u8(color.w));
-                }
-                else
-                {
-                    snprintf(hex, sizeof(hex), "#%02X%02X%02X", color_to_u8(color.x), color_to_u8(color.y), color_to_u8(color.z));
-                }
                 PreviewData* preview_data = allocate_frame<PreviewData>(context);
                 preview_data->binding = binding;
-                preview_data->hex = copy_frame_string(context, hex);
                 preview_data->enabled = desc.enabled;
                 GUI::LayoutCallbackConfig preview_layout;
                 preview_layout.algorithm = Name("gui.color_edit");

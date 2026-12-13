@@ -16,6 +16,19 @@ namespace Luna
 {
     namespace EditorGUI
     {
+        namespace Internal
+        {
+            struct MenuAction
+            {
+                bool enabled = true;
+                bool click_queried = false;
+                bool* checked = nullptr;
+                id_t popup_id = 0;
+                PopupAction* parent = nullptr;
+                MenuBarState* bar = nullptr;
+                PopupPlacementState* placement = nullptr;
+            };
+        }
         struct MenuItemDrawData
         {
             c8* label = nullptr;
@@ -25,8 +38,7 @@ namespace Luna
             bool top_level = false;
             bool submenu = false;
             bool open = false;
-            bool hovered = false;
-            bool active = false;
+            Internal::MenuAction action;
             bool draw_text = true;
         };
 
@@ -86,11 +98,12 @@ namespace Luna
         {
             MenuItemDrawData* data = (MenuItemDrawData*)userdata;
             if(!data) return paint_order_id;
-            if(data->enabled && (data->open || data->hovered || data->active))
+            GUI::InteractionState interaction = context->get_interaction_state(element.id);
+            if(data->enabled && (data->open || interaction.hovered || interaction.active))
             {
                 draw_menu_rect(context, Internal::style_color(context, element,
-                    data->active || data->open ? "gui.menu_item.active" : "gui.menu_item.hovered",
-                    data->active || data->open ? Float4U(0.18f, 0.36f, 0.62f, 1.0f) :
+                    interaction.active || data->open ? "gui.menu_item.active" : "gui.menu_item.hovered",
+                    interaction.active || data->open ? Float4U(0.18f, 0.36f, 0.62f, 1.0f) :
                     Float4U(0.14f, 0.22f, 0.32f, 1.0f)),
                     paint_order_id, Internal::style_scalar(context, element, "gui.menu_item.radius", 3.0f));
             }
@@ -114,9 +127,9 @@ namespace Luna
             return paint_order_id + 1;
         }
 
-        static void configure_menu_item_draw(GUI::IContext* context, const GUI::ElementHandle& element,
+        static Internal::MenuAction* configure_menu_item_draw(GUI::IContext* context, const GUI::ElementHandle& element,
             const c8* label, const c8* shortcut, bool selected, bool enabled, bool top_level,
-            bool submenu, bool open, const GUI::InteractionState& interaction, bool draw_text = true)
+            bool submenu, bool open, bool draw_text = true)
         {
             MenuItemDrawData* data = Internal::allocate_frame<MenuItemDrawData>(context);
             data->label = Internal::copy_frame_string(context, label);
@@ -126,33 +139,93 @@ namespace Luna
             data->top_level = top_level;
             data->submenu = submenu;
             data->open = open;
-            data->hovered = interaction.hovered;
-            data->active = interaction.active;
             data->draw_text = draw_text;
             GUI::DrawConfig draw;
             draw.name = Name("gui.menu_item");
             draw.callback = draw_menu_item;
             draw.userdata = data;
             context->set_draw_config(element, draw);
+            Ref<Internal::FrameState> frame = Internal::frame_state(context);
+            auto& action = data->action;
+            action.enabled = enabled;
+            if(!frame->popup_stack.empty()) action.parent = frame->popup_stack.back().action;
+            Internal::add_action(context, Internal::ActionType::menu, element.id, &action);
+            return &action;
         }
 
-        static void close_menu_stack(GUI::IContext* context)
+        void Internal::record_menu_click_query(GUI::IContext* context, const GUI::ElementHandle& item)
         {
-            Ref<Internal::FrameState> frame = Internal::frame_state(context);
-            for(const Internal::PopupBuildScope& scope : frame->popup_stack) close_popup(context, scope.popup_id);
+            GUI::DrawConfig draw = context->get_draw_config(item);
+            if(draw.callback == draw_menu_item && draw.userdata)
+                ((MenuItemDrawData*)draw.userdata)->action.click_queried = true;
+        }
+
+        bool Internal::resolve_menu_action(GUI::IContext* context, id_t id, MenuAction& action, bool touch_navigation)
+        {
+            GUI::InteractionState interaction = context->get_interaction_state(id);
+            const bool clicked = action.enabled && interaction.clicked;
+            const bool hovered = !touch_navigation && interaction.hovered;
+            Ref<PopupState> parent;
+            if(action.parent)
+            {
+                parent = popup_state(context, action.parent->id, false);
+                if(!parent || !parent->open) return false;
+                if((clicked || hovered) && parent->active_submenu && parent->active_submenu != action.popup_id)
+                {
+                    close_popup(context, parent->active_submenu);
+                    parent->active_submenu = 0;
+                }
+            }
+            if(!action.popup_id)
+            {
+                if(!clicked) return false;
+                if(action.checked) *action.checked = !*action.checked;
+                for(PopupAction* popup = action.parent; popup; popup = popup->parent)
+                {
+                    // A build-time click query reads this routing pass during the following build.
+                    // Keep its containing menu alive until the caller has obtained the item handle.
+                    if(action.click_queried)
+                    {
+                        Ref<PopupState> state = popup_state(context, popup->id, false);
+                        if(state) state->close_after_build = true;
+                        context->request_redraw();
+                    }
+                    else close_popup(context, popup->id);
+                }
+                if(action.checked && !action.parent) context->request_redraw();
+                return action.checked != nullptr;
+            }
+
+            bool entered = hovered && !action.placement->hovered;
+            action.placement->hovered = hovered;
+            if(!action.enabled) return false;
+            bool switch_menu = action.bar && entered && action.bar->active_popup &&
+                action.bar->active_popup != action.popup_id && is_popup_open(context, action.bar->active_popup);
+            if(!clicked && !switch_menu && (action.bar || !entered)) return false;
+            if(is_popup_open(context, action.popup_id))
+            {
+                if(clicked && (action.bar || !hovered))
+                {
+                    close_popup(context, action.popup_id);
+                    if(action.bar) action.bar->active_popup = 0;
+                }
+                return false;
+            }
+            if(action.bar && action.bar->active_popup) close_popup(context, action.bar->active_popup);
+            const Float2U& pointer = clicked ? interaction.clicked_screen_position : interaction.pointer_screen_position;
+            const Float2U& local = clicked ? interaction.clicked_element_position : interaction.pointer_element_position;
+            const RectF& rect = clicked ? interaction.clicked_element_rect : interaction.pointer_element_rect;
+            action.placement->position = action.bar ? Float2U(pointer.x - local.x, pointer.y - local.y + rect.height) :
+                Float2U(pointer.x - local.x + rect.width, pointer.y - local.y);
+            open_popup(context, action.popup_id);
+            if(action.bar) action.bar->active_popup = action.popup_id;
+            if(parent) parent->active_submenu = action.popup_id;
+            return false;
         }
 
         static GUI::ElementHandle begin_menu_item_container(GUI::IContext* context, id_t id,
             const c8* label, const MenuItemDesc& desc, const GUI::LayoutConfig& layout)
         {
-            GUI::InteractionState interaction = context->get_interaction_state(id);
-            Ref<Internal::FrameState> frame = Internal::frame_state(context);
-            if(!frame->touch_navigation && interaction.hovered && !frame->popup_stack.empty())
-            {
-                frame->popup_stack.back().hovered_menu_item = id;
-            }
-            if(desc.enabled && interaction.clicked) close_menu_stack(context);
-
             GUI::LayoutConfig resolved_layout = menu_item_layout(context, layout, false, label);
             if(resolved_layout.padding.x == 0.0f && resolved_layout.padding.y == 0.0f &&
                 resolved_layout.padding.z == 0.0f && resolved_layout.padding.w == 0.0f)
@@ -165,7 +238,7 @@ namespace Luna
                 label ? label : "Menu Item", resolved_layout);
             Internal::set_interactable(context, item, desc.enabled);
             configure_menu_item_draw(context, item, nullptr, nullptr, false, desc.enabled,
-                false, false, false, interaction, false);
+                false, false, false, false);
             GUI::FlexLayoutDesc* flex = Internal::allocate_frame<GUI::FlexLayoutDesc>(context);
             flex->axis = GUI::LayoutAxis::x;
             flex->main_axis_gap = Internal::style_scalar(context, item, "gui.control.content_gap", 8.0f);
@@ -229,7 +302,6 @@ namespace Luna
             id_t popup_id = Internal::derived_id(id, "menu.popup");
             Ref<Internal::PopupPlacementState> placement = Internal::widget_state<Internal::PopupPlacementState>(context,
                 popup_id);
-            GUI::InteractionState interaction = context->get_interaction_state(id);
             Ref<Internal::MenuBarState> menu_bar_state;
             if(top_level)
             {
@@ -240,51 +312,15 @@ namespace Luna
                     menu_bar_state->active_popup = 0;
                 }
             }
-            else if(!frame->touch_navigation && interaction.hovered && !frame->popup_stack.empty())
-            {
-                frame->popup_stack.back().hovered_menu_item = id;
-            }
-            if(!frame->touch_navigation && !top_level && !interaction.hovered && !frame->popup_stack.empty() &&
-                frame->popup_stack.back().hovered_menu_item &&
-                frame->popup_stack.back().hovered_menu_item != id)
-            {
-                close_popup(context, popup_id);
-            }
-            bool switch_top_level = !frame->touch_navigation && top_level && interaction.hovered && menu_bar_state->active_popup &&
-                menu_bar_state->active_popup != popup_id;
-            if(desc.enabled && (interaction.clicked || switch_top_level || (!frame->touch_navigation && !top_level && interaction.hovered)))
-            {
-                bool should_open = !is_popup_open(context, popup_id) || (!frame->touch_navigation && !top_level && interaction.hovered);
-                if(switch_top_level)
-                {
-                    close_popup(context, menu_bar_state->active_popup);
-                    should_open = true;
-                }
-                if(should_open)
-                {
-                    const Float2U& pointer = interaction.clicked ? interaction.clicked_screen_position :
-                        interaction.pointer_screen_position;
-                    const Float2U& local = interaction.clicked ? interaction.clicked_element_position :
-                        interaction.pointer_element_position;
-                    const RectF& rect = interaction.clicked ? interaction.clicked_element_rect :
-                        interaction.pointer_element_rect;
-                    placement->position = top_level ? Float2U(pointer.x - local.x, pointer.y - local.y + rect.height) :
-                        Float2U(pointer.x - local.x + rect.width, pointer.y - local.y);
-                    open_popup(context, popup_id);
-                    if(top_level) menu_bar_state->active_popup = popup_id;
-                }
-                else if(interaction.clicked)
-                {
-                    close_popup(context, popup_id);
-                    if(top_level) menu_bar_state->active_popup = 0;
-                }
-            }
             bool open = is_popup_open(context, popup_id);
             GUI::ElementHandle item = Internal::begin_element(context, id, label ? label : "Menu",
                 menu_item_layout(context, layout, top_level, label));
             Internal::set_interactable(context, item, desc.enabled);
-            configure_menu_item_draw(context, item, label, nullptr, false, desc.enabled, top_level,
-                true, open, interaction);
+            auto* action = configure_menu_item_draw(context, item, label, nullptr, false, desc.enabled, top_level,
+                true, open);
+            action->popup_id = popup_id;
+            action->placement = placement.get();
+            if(top_level) action->bar = menu_bar_state.get();
             context->end_element();
             if(out_handle) *out_handle = item;
             if(!open) return false;
@@ -295,7 +331,9 @@ namespace Luna
             popup_desc.layout.width.value = 220.0f;
             popup_desc.layout.height.kind = GUI::SizeKind::fixed;
             popup_desc.layout.height.value = 260.0f;
-            return begin_popup(context, popup_id, popup_desc);
+            if(!begin_popup(context, popup_id, popup_desc)) return false;
+            frame->popup_stack.back().action->owner = id;
+            return true;
         }
 
         LUNA_EDITOR_GUI_API RV end_menu(GUI::IContext* context, const RectF& rect)
@@ -318,30 +356,29 @@ namespace Luna
             context->end_element();
         }
 
-        LUNA_EDITOR_GUI_API GUI::ElementHandle menu_item(GUI::IContext* context, id_t id, const c8* label,
-            bool selected, const MenuItemDesc& desc, const GUI::LayoutConfig& layout)
+        static GUI::ElementHandle add_menu_item(GUI::IContext* context, id_t id, const c8* label,
+            bool selected, bool* checked, const MenuItemDesc& desc, const GUI::LayoutConfig& layout)
         {
-            GUI::InteractionState interaction = context->get_interaction_state(id);
-            Ref<Internal::FrameState> frame = Internal::frame_state(context);
-            if(!frame->touch_navigation && interaction.hovered && !frame->popup_stack.empty())
-            {
-                frame->popup_stack.back().hovered_menu_item = id;
-            }
-            if(desc.enabled && interaction.clicked) close_menu_stack(context);
             GUI::ElementHandle item = Internal::begin_element(context, id, label ? label : "Menu Item",
                 menu_item_layout(context, layout, false, label));
             Internal::set_interactable(context, item, desc.enabled);
-            configure_menu_item_draw(context, item, label, desc.shortcut, selected, desc.enabled,
-                false, false, false, interaction);
+            auto* action = configure_menu_item_draw(context, item, label, desc.shortcut, selected, desc.enabled,
+                false, false, false);
+            action->checked = checked;
             context->end_element();
             return item;
         }
 
         LUNA_EDITOR_GUI_API GUI::ElementHandle menu_item(GUI::IContext* context, id_t id, const c8* label,
+            bool selected, const MenuItemDesc& desc, const GUI::LayoutConfig& layout)
+        {
+            return add_menu_item(context, id, label, selected, nullptr, desc, layout);
+        }
+
+        LUNA_EDITOR_GUI_API GUI::ElementHandle menu_item(GUI::IContext* context, id_t id, const c8* label,
             bool* selected, const MenuItemDesc& desc, const GUI::LayoutConfig& layout)
         {
-            if(selected && desc.enabled && context->get_interaction_state(id).clicked) *selected = !*selected;
-            return menu_item(context, id, label, selected && *selected, desc, layout);
+            return add_menu_item(context, id, label, selected && *selected, selected, desc, layout);
         }
 
         LUNA_EDITOR_GUI_API GUI::ElementHandle menu_separator(GUI::IContext* context, id_t id,

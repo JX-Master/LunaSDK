@@ -68,8 +68,8 @@ namespace Luna
                 else
                 {
                     state = new_object<DockSpaceState>();
+                    lupanic_if_failed(context->set_state(state_id, state.object(), GUI::StateLifetime::context));
                 }
-                lupanic_if_failed(context->set_state(state_id, state.object(), GUI::StateLifetime::context));
                 return state;
             }
 
@@ -476,6 +476,25 @@ namespace Luna
                     result.clip_rect = intersect_rect(leaf.rect, child_clip);
                     result.content_size = Float2U(leaf.rect.width, leaf.rect.height);
                     context->set_layout_result(panel.root, result);
+                    if(panel.desc.title_bar && rect_valid(result.clip_rect))
+                    {
+                        const f32 font_size = style_scalar(context, panel.root, "gui.menu_item.font_size", 13.0f);
+                        const f32 available = max(leaf.rect.width - (panel.close.id ? panel.desc.title_bar_height : 0.0f), 0.0f);
+                        const f32 scale = dock_tab_width_scale(context, panel.root, action, leaf, font_size, available);
+                        f32 x = 0.0f;
+                        for(id_t tab : leaf.tabs)
+                        {
+                            f32 width = dock_tab_width(context, panel.root, panel_label(action, tab), font_size) * scale;
+                            if(tab == leaf.selected_tab)
+                            {
+                                f32 inset = min(10.0f, width * 0.25f);
+                                leaf.tab_indicator_x.update(context, x + inset, 0.2);
+                                leaf.tab_indicator_width.update(context, max(width - inset * 2.0f, 0.0f), 0.2);
+                                break;
+                            }
+                            x += width;
+                        }
+                    }
                 }
                 return ok;
             }
@@ -843,8 +862,6 @@ namespace Luna
                         f32 width_scale = dock_tab_width_scale(context, element, action, leaf,
                             font_size, tab_bar_width);
                         f32 x = 0.0f;
-                        f32 target_indicator_x = 0.0f;
-                        f32 target_indicator_width = 0.0f;
                         for(usize i = 0; i < leaf.tabs.size(); ++i)
                         {
                             id_t tab = leaf.tabs[i];
@@ -853,31 +870,11 @@ namespace Luna
                             RectF tab_rect(x, 0.0f, width, desc.title_bar_height);
                             bool selected = tab == leaf.selected_tab;
                             draw_tab(tab_rect, label, selected);
-                            if(selected)
-                            {
-                                f32 indicator_inset = min(10.0f, tab_rect.width * 0.25f);
-                                target_indicator_x = tab_rect.offset_x + indicator_inset;
-                                target_indicator_width = max(tab_rect.width - indicator_inset * 2.0f, 0.0f);
-                            }
                             x += width;
                         }
-                        if(!leaf.tab_indicator_initialized)
-                        {
-                            leaf.tab_indicator_x = target_indicator_x;
-                            leaf.tab_indicator_width = target_indicator_width;
-                            leaf.tab_indicator_initialized = true;
-                        }
-                        else
-                        {
-                            f32 delta_time = max(context->get_frame_desc().delta_time, 0.0f);
-                            leaf.tab_indicator_x = smooth_step(leaf.tab_indicator_x,
-                                target_indicator_x, 10.0f, delta_time);
-                            leaf.tab_indicator_width = smooth_step(leaf.tab_indicator_width,
-                                target_indicator_width, 10.0f, delta_time);
-                        }
                         draw_rect(context, GUI::DrawCommandType::rounded_rect,
-                            RectF(leaf.tab_indicator_x, max(title_height - 2.0f, 0.0f),
-                            leaf.tab_indicator_width, 2.0f), style_color(context, element, "gui.accent",
+                            RectF(leaf.tab_indicator_x.value, max(title_height - 2.0f, 0.0f),
+                            leaf.tab_indicator_width.value, 2.0f), style_color(context, element, "gui.accent",
                             Float4U(0.89f, 0.31f, 0.35f, 1.0f)), title_indicator_order, 1.0f);
                     }
                     else
@@ -1006,7 +1003,11 @@ namespace Luna
                     }
                     if(panel.close.id && context->get_interaction_state(panel.close.id).clicked)
                     {
-                        if(panel.open) *panel.open = false;
+                        if(panel.open && *panel.open)
+                        {
+                            *panel.open = false;
+                            context->request_redraw();
+                        }
                         continue;
                     }
                     if(state.drag_mode == DockDragMode::none && panel.title.id && has_pointer_event(context, panel.title.id,
@@ -1039,6 +1040,7 @@ namespace Luna
                                         if(routed.element_position.x >= x &&
                                             routed.element_position.x < x + width)
                                         {
+                                            if(leaf.selected_tab != tab) context->request_redraw();
                                             leaf.selected_tab = tab;
                                             DockPanelPersistentData* tab_persistent = find_panel(state, tab);
                                             if(tab_persistent)
@@ -1111,6 +1113,7 @@ namespace Luna
                     if(state.drag_mode == DockDragMode::docked_title && persistent &&
                         (abs(delta.x) > 5.0f || abs(delta.y) > 5.0f))
                     {
+                        context->request_redraw();
                         remove_panel_from_tree(state, persistent->id);
                         persistent->mode = DockPanelMode::floating;
                         persistent->floating_rect = persistent->restored_floating_rect;
@@ -1200,6 +1203,7 @@ namespace Luna
                     if(!canceled && state.drag_mode == DockDragMode::floating_move && state.drag_panel &&
                         state.drop_direction != DockDropDirection::none)
                     {
+                        context->request_redraw();
                         dock_panel(state, state.drag_panel, state.drop_target, state.drop_direction, 0.5f);
                         relayout = true;
                     }
@@ -1255,6 +1259,7 @@ namespace Luna
         {
             luassert(context && dock_space);
             Ref<Internal::DockSpaceState> state = Internal::dock_space_state(context, dock_space);
+            if(context->find_element(dock_space)) context->request_redraw();
             state->nodes.clear();
             state->panels.clear();
             state->root_node = desc.root_node < desc.nodes.size() ? desc.root_node : U32_MAX;
@@ -1310,6 +1315,8 @@ namespace Luna
             Ref<Internal::DockSpaceState> state = Internal::dock_space_state(context, dock_space);
             u32 target = Internal::find_panel_leaf(*state, target_panel);
             if(target == U32_MAX) return false;
+            if(placement == DockPanelPlacement::tab && state->nodes[target].tabs.back() == panel)
+                return activate_dock_panel(context, dock_space, panel);
             Internal::remove_panel_from_tree(*state, panel);
             target = Internal::find_panel_leaf(*state, target_panel);
             if(target == U32_MAX) return false;
@@ -1324,6 +1331,7 @@ namespace Luna
             default: return false;
             }
             Internal::dock_panel(*state, panel, target, direction, panel_ratio);
+            if(context->find_element(dock_space)) context->request_redraw();
             return true;
         }
 
@@ -1336,11 +1344,15 @@ namespace Luna
             if(!persistent) return false;
             if(persistent->mode == DockPanelMode::floating)
             {
+                if(persistent->z_order + 1 == state->next_z_order) return true;
+                if(context->find_element(dock_space)) context->request_redraw();
                 persistent->z_order = state->next_z_order++;
                 return true;
             }
             u32 leaf_index = Internal::find_panel_leaf(*state, panel);
             if(leaf_index == U32_MAX) return false;
+            if(state->nodes[leaf_index].selected_tab != panel && context->find_element(dock_space))
+                context->request_redraw();
             state->nodes[leaf_index].selected_tab = panel;
             return true;
         }
@@ -1595,6 +1607,13 @@ namespace Luna
             for(usize i = 0; i < action->panel_count; ++i)
             {
                 const Internal::DockPanelBuildInfo& source = scope.panels[i];
+                if(source.submitted && !source.floating)
+                {
+                    u32 leaf = Internal::find_panel_leaf(*scope.state, source.id);
+                    if(leaf < scope.state->nodes.size() &&
+                        source.visible != (scope.state->nodes[leaf].selected_tab == source.id))
+                        context->request_redraw();
+                }
                 Internal::DockPanelActionInfo& target = action->panels[i];
                 target.id = source.id;
                 target.label = Internal::copy_frame_string(context, source.label.c_str());

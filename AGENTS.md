@@ -20,7 +20,7 @@
 
 ## ADR (Architecture Decision Record)
 - Always ask for the user whether to draft a new ADR if new features are introduced or big feature changes are made. Bugfixes generally do not require a new ADR.
-- ADRs are placed in `LunaSDK-Docs/Manual/ADRs`. Read [ADR template](LunaSDK-Docs/ADRs/ADR-0001%20ADR%20template.md) first to know how to write a new ADR.
+- ADRs are placed in `LunaSDK-Docs/ADRs`. Read [ADR template](LunaSDK-Docs/ADRs/ADR-0001%20ADR%20template.md) first to know how to write a new ADR.
 - If a new ADR is required, write ADR and refer to it before writing real codes.
 
 ## Documentation

@@ -10,6 +10,7 @@
 #include <Luna/Runtime/PlatformDefines.hpp>
 #define LUNA_EDITOR_GUI_API LUNA_EXPORT
 #include "Internal.hpp"
+#include <Luna/Runtime/Math/Math.hpp>
 #include <cstring>
 
 namespace Luna
@@ -232,11 +233,32 @@ namespace Luna
                 }
             }
 
-            f32 smooth_step(f32 current, f32 target, f32 speed, f32 delta_time)
+            void Animation::update(GUI::IContext* context, f32 next, f64 duration, bool animate_initial,
+                f64 trigger_time)
             {
-                f32 t = clamp(speed * delta_time, 0.0f, 1.0f);
-                t = t * t * (3.0f - 2.0f * t);
-                return current + (target - current) * t;
+                const f64 now = context->get_frame_desc().time;
+                if(!initialized)
+                {
+                    initialized = true;
+                    if(!animate_initial) value = start = target = next;
+                }
+                if(start == target && target == next) return;
+                auto sample = [&](f64 time)
+                {
+                    if(duration <= 0.0 || time >= start_time + duration) return target;
+                    return smoothstep(start, target, (f32)((time - start_time) / duration));
+                };
+                if(next != target)
+                {
+                    // Input starts a transition now. A timer may have fired while the host was asleep.
+                    if(trigger_time < 0.0) trigger_time = now;
+                    start = sample(trigger_time);
+                    start_time = trigger_time;
+                    target = next;
+                }
+                value = sample(now);
+                if(now >= start_time + duration || duration <= 0.0) start = target;
+                if(start != target) context->request_redraw();
             }
 
             id_t derived_id(id_t id, const c8* salt)
@@ -279,7 +301,9 @@ namespace Luna
 
         LUNA_EDITOR_GUI_API bool is_item_clicked(GUI::IContext* context, const GUI::ElementHandle& item)
         {
-            return is_item_valid(context, item) && context->get_interaction_state(item.id).clicked;
+            if(!is_item_valid(context, item)) return false;
+            Internal::record_menu_click_query(context, item);
+            return context->get_interaction_state(item.id).clicked;
         }
 
         LUNA_EDITOR_GUI_API bool is_item_right_clicked(GUI::IContext* context, const GUI::ElementHandle& item)

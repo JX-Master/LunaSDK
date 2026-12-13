@@ -121,6 +121,11 @@ namespace Luna
                 action->state->visible_max_y = max(table->layout_result.clip_rect.offset_y +
                     table->layout_result.clip_rect.height - content_top, action->state->visible_min_y);
                 action->state->layout_generation = context->get_generation();
+                // Layout can expose rows omitted using the previous viewport, even after overscan.
+                if(action->state->visible_max_y > action->state->visible_min_y &&
+                    (action->state->visible_min_y < action->skipped_above ||
+                    action->state->visible_max_y > action->skipped_below))
+                    context->request_redraw();
                 return ok;
             }
 
@@ -264,6 +269,11 @@ namespace Luna
                 f32 row_bottom = row_top + max(scope.desc.fixed_row_height, 0.0f);
                 scope.row_visible = row_bottom >= scope.state->visible_min_y - scope.overscan_y &&
                     row_top <= scope.state->visible_max_y + scope.overscan_y;
+                if(!scope.row_visible)
+                {
+                    if(row_bottom < scope.state->visible_min_y) scope.skipped_above = row_bottom;
+                    else scope.skipped_below = min(scope.skipped_below, row_top);
+                }
             }
             return scope.row_visible;
         }
@@ -325,6 +335,8 @@ namespace Luna
             action->id = element.id;
             action->desc = scope.desc;
             action->state = scope.state;
+            action->skipped_above = scope.skipped_above;
+            action->skipped_below = scope.skipped_below;
             action->layout_desc = Internal::allocate_frame<GUI::TableLayoutDesc>(context);
             action->layout_desc->gap = scope.desc.gap;
             action->layout_desc->clip_children = scope.desc.clip_children;

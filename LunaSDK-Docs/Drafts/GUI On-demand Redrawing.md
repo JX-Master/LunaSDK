@@ -3,7 +3,7 @@ GUI supports arbitrary intervals between updates. A host can redraw continuously
 
 GUI components submit redraw requirements directly to `IContext`. The context merges each submission immediately into its current frame state. There are no per-element redraw flags and no traversal to collect them. The host combines `get_redraw_request()` with window events and application work when deciding whether to start a frame.
 
-Window-backed hosts can convert a GUI request to milliseconds with `GUIWindow::get_redraw_timeout_ms`. The application owns the event loop. Widget packages must report their animation and timer needs before an application can safely idle between events.
+Window-backed hosts can convert a GUI request to milliseconds with `GUIWindow::get_redraw_timeout_ms`. The application owns the event loop. EditorGUI controls report their own animation, timer and rebuild needs as described in [[EditorGUI On-demand Redrawing]]. Custom widget packages must also report their outstanding work.
 
 ## Concepts
 ### Who schedules a frame
@@ -20,7 +20,7 @@ Only the first row contributes to the GUI summary. Several reasons to redraw can
 ### Update time
 `FrameDesc::time` is a finite, nonnegative `f64` time in seconds from a host-chosen monotonic epoch. Use the same epoch for the lifetime of a context, and never move backward. Equal timestamps deliberately freeze time. Advance it by the actual elapsed duration after idle periods; do not clamp it to a target frame interval.
 
-GUI uses this timestamp as its sole behavioral clock, including mouse double-click and touch double-tap intervals. It does not accumulate `delta_time` or obtain system time for these decisions. `delta_time` remains host-supplied metadata used by existing higher-level packages. Keep it consistent with successive timestamps unless a package explicitly uses a clamped animation step. Supplying only `delta_time` leaves the GUI clock at its default zero.
+GUI and EditorGUI use this timestamp as their sole behavioral clock, including mouse double-click and touch double-tap intervals. Neither module accumulates `delta_time` or obtains system time for these decisions. `delta_time` remains host-supplied metadata used by existing higher-level packages. Keep it consistent with successive timestamps unless a package explicitly uses a clamped animation step. Supplying only `delta_time` leaves the GUI clock at its default zero.
 
 Operational performance counters still measure system-clock durations of state cleanup, input routing, command generation and rendering. Those measurements do not affect GUI behavior or scheduling. See [[GUI Performance and Inspection]].
 
