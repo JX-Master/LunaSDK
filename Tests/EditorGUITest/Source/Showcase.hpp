@@ -78,12 +78,18 @@ namespace Luna
             GUI::ElementHandle navigation[9];
             GUI::ElementHandle style_options[4];
             GUI::ElementHandle assets[3];
+            GUI::ElementHandle overview_tools[4];
+            GUI::ElementHandle workspace_tools[3];
+            GUI::ElementHandle grid_item;
+            GUI::ElementHandle reset_layout_item;
             GUI::ElementHandle popup_button;
+            GUI::ElementHandle popup_done;
         };
 
         GUI::ElementHandle build_showcase(GUI::IContext* context, ShowcaseState& state,
             ShowcaseHandles& handles);
-        void resolve_showcase(GUI::IContext* context, ShowcaseState& state,
+        // Returns whether application state changed after the showcase was built.
+        bool resolve_showcase(GUI::IContext* context, ShowcaseState& state,
             const ShowcaseHandles& handles);
     }
 }

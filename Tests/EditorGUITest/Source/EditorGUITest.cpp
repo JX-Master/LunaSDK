@@ -23,7 +23,6 @@
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/Path.hpp>
 #include <Luna/Runtime/Runtime.hpp>
-#include <Luna/Runtime/Thread.hpp>
 #include <Luna/Runtime/Time.hpp>
 #include <Luna/VG/ShapeBuffer.hpp>
 #include <Luna/VG/Shapes.hpp>
@@ -61,6 +60,7 @@ namespace
         u32 queue = U32_MAX;
         u32 width = 0;
         u32 height = 0;
+        bool needs_redraw = true;
         i32 applied_theme = -1;
         i32 applied_density = -1;
         EditorGUITest::ShowcaseState state;
@@ -764,6 +764,28 @@ namespace
         return ok;
     }
 
+    void handle_event(object_t event, void* userdata)
+    {
+        auto& app = *(DemoApp*)userdata;
+        if(GUIWindow::handle_window_event(event, app.window, app.gui))
+        {
+            app.needs_redraw = true;
+            return;
+        }
+        auto window_event = cast_object<Window::WindowEvent>(event);
+        if(!window_event || window_event->window != app.window) return;
+        if(cast_object<Window::WindowShowEvent>(event) ||
+            cast_object<Window::WindowResizeEvent>(event) ||
+            cast_object<Window::WindowFramebufferResizeEvent>(event) ||
+            cast_object<Window::WindowDPIScaleChangedEvent>(event))
+            app.needs_redraw = true;
+    }
+
+    f64 current_time()
+    {
+        return (f64)get_ticks() / get_ticks_per_second();
+    }
+
     RV run_demo(const DemoOptions& options)
     {
         lutry
@@ -775,29 +797,45 @@ namespace
             verify_paint_order_generation(app.gui);
             verify_triangle_sdf();
             luexp(verify_popup_popover(app));
-            Window::set_event_handler([](object_t event, void* userdata)
-            {
-                auto app = (DemoApp*)userdata;
-                GUIWindow::handle_window_event(event, app->window, app->gui);
-            }, &app);
+            Window::set_event_handler(handle_event, &app);
 
+            bool drawable = true;
             i32 frame_index = 0;
-            while(true)
+            while(!app.window->is_closed())
             {
-                lupanic_if_failed(Window::process_events(0));
-                if(app.window->is_closed()) break;
-                if(app.window->is_minimized())
-                {
-                    sleep(100);
-                    continue;
-                }
+                // The header binds these values directly, independently of button animations.
                 if(app.state.theme != app.applied_theme || app.state.density != app.applied_density)
                 {
                     apply_style(app);
+                    app.needs_redraw = true;
                 }
+                u32 timeout_ms = U32_MAX;
+                if(drawable)
+                    timeout_ms = app.needs_redraw ? 0 : GUIWindow::get_redraw_timeout_ms(app.gui, current_time());
+                luexp(Window::process_events(timeout_ms));
+#if defined(LUNA_PLATFORM_MACOS)
+                if(Window::is_application_quit_requested()) break;
+#endif
+                if(app.window->is_closed()) break;
+
+                UInt2U logical_size = app.window->get_size();
                 UInt2U framebuffer_size = app.window->get_framebuffer_size();
-                if(framebuffer_size.x && framebuffer_size.y &&
-                    (framebuffer_size.x != app.width || framebuffer_size.y != app.height))
+                drawable = app.window->is_visible() && !app.window->is_minimized() &&
+                    logical_size.x && logical_size.y && framebuffer_size.x && framebuffer_size.y;
+                if(!drawable)
+                {
+                    // Ignore GUI deadlines until the window can present again.
+                    app.needs_redraw = true;
+                    continue;
+                }
+                // Native dispatch can return early without delivering a relevant event.
+                bool resize = framebuffer_size.x != app.width || framebuffer_size.y != app.height;
+                if(!app.needs_redraw && !resize && GUIWindow::get_redraw_timeout_ms(app.gui, current_time()) != 0)
+                    continue;
+
+                // Keep any new requests made during this update for the following frame.
+                app.needs_redraw = false;
+                if(resize)
                 {
                     luexp(app.swap_chain->reset({ framebuffer_size.x, framebuffer_size.y, 2,
                         RHI::Format::unknown, true }));
@@ -806,12 +844,11 @@ namespace
                     app.height = framebuffer_size.y;
                 }
 
-                UInt2U logical_size = app.window->get_size();
                 GUI::FrameDesc frame;
                 frame.logical_size = Float2U((f32)logical_size.x, (f32)logical_size.y);
                 frame.render_size = framebuffer_size;
                 f64 previous_time = app.gui->get_frame_desc().time;
-                frame.time = (f64)get_ticks() / get_ticks_per_second();
+                frame.time = current_time();
                 frame.delta_time = previous_time > 0.0 ? (f32)(frame.time - previous_time) : 0.0f;
                 GUIWindow::update_input(app.window, app.gui);
                 app.gui->begin_frame(frame);
@@ -829,15 +866,12 @@ namespace
                     RectF(0.0f, 0.0f, frame.logical_size.x, frame.logical_size.y)));
                 app.gui->route_input();
                 EditorGUI::ResolveResult resolved = EditorGUI::resolve_interactions(app.gui);
-                EditorGUITest::resolve_showcase(app.gui, app.state, handles);
-                bool style_changed = app.state.theme != app.applied_theme ||
-                    app.state.density != app.applied_density;
-                if(style_changed) apply_style(app);
-                if(resolved.relayout_requested || style_changed)
+                if(resolved.relayout_requested)
                 {
                     luexp(EditorGUI::layout_tree(app.gui, root,
                         RectF(0.0f, 0.0f, frame.logical_size.x, frame.logical_size.y)));
                 }
+                if(EditorGUITest::resolve_showcase(app.gui, app.state, handles)) app.needs_redraw = true;
                 luexp(GUIWindow::update_text_input(app.window, app.gui));
                 luexp(app.gui->generate_draw_commands());
                 if(verify_popup_blur)
@@ -875,8 +909,12 @@ namespace
                 app.cmdbuf->wait();
                 luexp(app.cmdbuf->reset());
                 luexp(app.swap_chain->present());
-                ++frame_index;
-                if(options.max_frames >= 0 && frame_index >= options.max_frames) break;
+                // A bounded smoke run explicitly requests its remaining frames, even on a static page.
+                if(options.max_frames >= 0)
+                {
+                    if(++frame_index >= options.max_frames) break;
+                    app.needs_redraw = true;
+                }
             }
         }
         lucatchret;

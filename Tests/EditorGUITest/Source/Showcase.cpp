@@ -1029,14 +1029,10 @@ namespace Luna
                 for(i32 tool_index = 0; tool_index < 4; ++tool_index)
                 {
                     EditorGUI::id_t tool_id = GUI::make_scoped_id(tool_row.id, (u64)tool_index + 1);
-                    GUI::ElementHandle tool = icon_button(context, state, tool_id, tool_icons[tool_index],
+                    handles.overview_tools[tool_index] = icon_button(context, state, tool_id, tool_icons[tool_index],
                         tool_labels[tool_index], fixed(40.0f, 40.0f), EditorGUI::ButtonDesc(), false,
                         tool_index == state.selected_group ? EditorGUI::IconWeight::bold : EditorGUI::IconWeight::regular,
                         tool_index == state.selected_group);
-                    if(EditorGUI::is_item_valid(context, tool) && EditorGUI::is_item_clicked(context, tool))
-                    {
-                        state.selected_group = tool_index;
-                    }
                 }
                 GUI::FlexLayoutDesc tool_flex;
                 tool_flex.axis = GUI::LayoutAxis::x;
@@ -1641,12 +1637,8 @@ namespace Luna
                     icon_menu_item(context, id(context, "overlay.menu.new"), EditorGUI::IconName::file_plus, "New");
                     icon_menu_item(context, id(context, "overlay.menu.save"), EditorGUI::IconName::floppy_disk, "Save All");
                     EditorGUI::menu_separator(context, id(context, "overlay.menu.separator"));
-                    GUI::ElementHandle grid_item = icon_menu_item(context, id(context, "overlay.menu.grid"),
+                    handles.grid_item = icon_menu_item(context, id(context, "overlay.menu.grid"),
                         state.menu_grid ? EditorGUI::IconName::check_circle : EditorGUI::IconName::grid_four, "Show Grid");
-                    if(EditorGUI::is_item_valid(context, grid_item) && EditorGUI::is_item_clicked(context, grid_item))
-                    {
-                        state.menu_grid = !state.menu_grid;
-                    }
                     lupanic_if_failed(EditorGUI::end_menu(context, RectF(0.0f, 0.0f, 230.0f, 190.0f)));
                 }
                 EditorGUI::end_menu_bar(context, menu_bar);
@@ -1702,13 +1694,13 @@ namespace Luna
                     label(context, id(context, "overlay.popup.title"), "Popup layer", fill_width(34.0f), 13.0f);
                     label(context, id(context, "overlay.popup.copy"), "Dismiss with Done or Escape.",
                         fill_width(34.0f), 11.0f, "gui.text.secondary");
-                    icon_button(context, state, id(context, "overlay.popup.done"), EditorGUI::IconName::check,
+                    handles.popup_done = icon_button(context, state, id(context, "overlay.popup.done"), EditorGUI::IconName::check,
                         "Done", fill_width(44.0f), EditorGUI::ButtonDesc(), true, EditorGUI::IconWeight::bold);
                     lupanic_if_failed(EditorGUI::end_popup(context, popup, RectF(0.0f, 0.0f, 260.0f, 154.0f)));
                 }
             }
 
-            void build_workspace(GUI::IContext* context, ShowcaseState& state)
+            void build_workspace(GUI::IContext* context, ShowcaseState& state, ShowcaseHandles& handles)
             {
                 section_heading(context, "workspace", "GUITEST - WORKSPACE", "Docked editor composition",
                     "Tabs, splitters, viewport tools, console, and status feedback in one functional software surface.",
@@ -1740,7 +1732,6 @@ namespace Luna
                 workspace_clip.phases = GUI::DrawPhaseFlag::after_children;
                 append_showcase_draw_callback(context, state, workspace, workspace_clip);
 
-                GUI::ElementHandle reset_layout_item;
                 GUI::ElementHandle menu_bar = EditorGUI::begin_menu_bar(context, id(context, "workspace.menu"),
                     "Workspace menu", fill_width(style_scalar(context, "gui.control.height", 32.0f)));
                 if(EditorGUI::begin_menu(context, id(context, "workspace.menu.file"), "File"))
@@ -1788,14 +1779,10 @@ namespace Luna
                 }
                 if(EditorGUI::begin_menu(context, id(context, "workspace.menu.window"), "Window"))
                 {
-                    GUI::ElementHandle grid_item = icon_menu_item(context,
+                    handles.grid_item = icon_menu_item(context,
                         id(context, "workspace.menu.window.grid"),
                         state.menu_grid ? EditorGUI::IconName::check_circle : EditorGUI::IconName::grid_four, "Show Grid");
-                    if(EditorGUI::is_item_valid(context, grid_item) && EditorGUI::is_item_clicked(context, grid_item))
-                    {
-                        state.menu_grid = !state.menu_grid;
-                    }
-                    reset_layout_item = icon_menu_item(context, id(context, "workspace.menu.window.reset"),
+                    handles.reset_layout_item = icon_menu_item(context, id(context, "workspace.menu.window.reset"),
                         EditorGUI::IconName::arrows_counter_clockwise, "Reset Dock Layout");
                     lupanic_if_failed(EditorGUI::end_menu(context, RectF(0.0f, 0.0f, 220.0f, 86.0f)));
                 }
@@ -1811,11 +1798,6 @@ namespace Luna
                     "Untitled Scene.luna*", grow_x(), 16.0f, 10.0f, "gui.text.secondary");
                 EditorGUI::end_menu_bar(context, menu_bar);
 
-                if(EditorGUI::is_item_valid(context, reset_layout_item) &&
-                    EditorGUI::is_item_clicked(context, reset_layout_item))
-                {
-                    state.workspace_layout_initialized = false;
-                }
                 if(!state.workspace_layout_initialized)
                 {
                     EditorGUI::DockSpaceLayoutDesc layout;
@@ -1899,14 +1881,10 @@ namespace Luna
                     for(i32 tool_index = 0; tool_index < 3; ++tool_index)
                     {
                         EditorGUI::id_t tool_id = GUI::make_scoped_id(tools.id, (u64)tool_index + 1);
-                        GUI::ElementHandle tool = icon_button(context, state, tool_id, tool_icons[tool_index],
+                        handles.workspace_tools[tool_index] = icon_button(context, state, tool_id, tool_icons[tool_index],
                             tool_labels[tool_index], fixed(40.0f, 40.0f), EditorGUI::ButtonDesc(), false,
                             tool_index == state.space_mode ? EditorGUI::IconWeight::bold : EditorGUI::IconWeight::regular,
                             tool_index == state.space_mode);
-                        if(EditorGUI::is_item_valid(context, tool) && EditorGUI::is_item_clicked(context, tool))
-                        {
-                            state.space_mode = tool_index;
-                        }
                     }
                     GUI::FlexLayoutDesc tool_flex;
                     tool_flex.axis = GUI::LayoutAxis::x;
@@ -2049,7 +2027,7 @@ namespace Luna
                     else if(state.section == 5) build_scroll_views(context, state);
                     else if(state.section == 6) build_tables(context, state);
                     else if(state.section == 7) build_overlay(context, state, handles);
-                    else build_workspace(context, state);
+                    else build_workspace(context, state, handles);
                     GUI::FlexLayoutDesc page_flex;
                     page_flex.axis = GUI::LayoutAxis::y;
                     page_flex.cross_alignment = GUI::FlexAlignment::stretch;
@@ -2178,43 +2156,57 @@ namespace Luna
             return root;
         }
 
-        void resolve_showcase(GUI::IContext* context, ShowcaseState& state,
+        bool resolve_showcase(GUI::IContext* context, ShowcaseState& state,
             const ShowcaseHandles& handles)
         {
-                for(i32 i = 0; i < 9; ++i)
+            bool rebuild = false;
+            auto select = [&](const auto& items, i32& selected)
             {
-                if(EditorGUI::is_item_valid(context, handles.navigation[i]) &&
-                    EditorGUI::is_item_clicked(context, handles.navigation[i])) state.section = i;
-            }
-            for(i32 i = 0; i < 4; ++i)
-            {
-                if(EditorGUI::is_item_valid(context, handles.style_options[i]) &&
-                    EditorGUI::is_item_clicked(context, handles.style_options[i]))
+                i32 index = 0;
+                for(const auto& item : items)
                 {
-                    state.theme = i / 2;
-                    state.density = i % 2;
+                    if(EditorGUI::is_item_clicked(context, item) && selected != index)
+                    {
+                        selected = index;
+                        rebuild = true;
+                    }
+                    ++index;
                 }
-            }
-            for(i32 i = 0; i < 3; ++i)
+            };
+            select(handles.navigation, state.section);
+            select(handles.assets, state.selected_asset);
+            select(handles.overview_tools, state.selected_group);
+            select(handles.workspace_tools, state.space_mode);
+            i32 style = state.theme * 2 + state.density;
+            select(handles.style_options, style);
+            state.theme = style / 2;
+            state.density = style % 2;
+
+            if(EditorGUI::is_item_clicked(context, handles.grid_item))
             {
-                if(EditorGUI::is_item_valid(context, handles.assets[i]) && EditorGUI::is_item_clicked(context, handles.assets[i]))
-                {
-                    state.selected_asset = i;
-                }
+                state.menu_grid = !state.menu_grid;
+                rebuild = true;
+            }
+            if(EditorGUI::is_item_clicked(context, handles.reset_layout_item))
+            {
+                state.workspace_layout_initialized = false;
+                rebuild = true;
             }
             if(EditorGUI::is_item_valid(context, handles.popup_button))
             {
+                const auto popup_id = id(context, "overlay.popup.layer");
                 const GUI::Element* source = context->get_element(handles.popup_button.index);
-                state.popup_arrow_target_rect = source->layout_result.rect;
+                RectF anchor = source->layout_result.rect;
                 const Float2U& position = context->get_layers()[source->layer].screen_position;
-                state.popup_arrow_target_rect.offset_x += position.x;
-                state.popup_arrow_target_rect.offset_y += position.y;
+                anchor.offset_x += position.x;
+                anchor.offset_y += position.y;
+                if(state.popup_show_arrow && anchor != state.popup_arrow_target_rect &&
+                    EditorGUI::is_popup_open(context, popup_id)) rebuild = true;
+                state.popup_arrow_target_rect = anchor;
+                if(EditorGUI::is_item_clicked(context, handles.popup_button)) EditorGUI::open_popup(context, popup_id);
+                if(EditorGUI::is_item_clicked(context, handles.popup_done)) EditorGUI::close_popup(context, popup_id);
             }
-            if(EditorGUI::is_item_valid(context, handles.popup_button) &&
-                EditorGUI::is_item_clicked(context, handles.popup_button))
-            {
-                EditorGUI::open_popup(context, id(context, "overlay.popup.layer"));
-            }
+            return rebuild;
         }
     }
 }
