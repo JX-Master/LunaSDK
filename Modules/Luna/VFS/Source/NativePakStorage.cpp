@@ -9,7 +9,6 @@
 */
 #include "PakFileSystemImpl.hpp"
 #include <Luna/Runtime/Guid.hpp>
-#include <Luna/Runtime/Random.hpp>
 #include <Luna/Runtime/Log.hpp>
 
 namespace Luna::VFS
@@ -133,7 +132,9 @@ namespace Luna::VFS
         for(u32 attempt = 0; attempt < 16; ++attempt)
         {
             c8 guid[GUID_STRING_LENGTH + 1]{};
-            lupanic_if_failed(encode_guid(random_guid(), guid, GUID_STRING_LENGTH));
+            auto id = new_uuid_v4();
+            if(failed(id)) return id.errcode();
+            lupanic_if_failed(encode_guid(id.get(), guid, GUID_STRING_LENGTH));
             String filename(".luna-pak-");
             filename.append(guid);
             filename.append(".tmp");

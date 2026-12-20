@@ -10,7 +10,7 @@
 #include "../../../Programs/GameGUIEditor/Source/EditorApp.hpp"
 #include <Luna/Font/Font.hpp>
 #include <Luna/Runtime/File.hpp>
-#include <Luna/Runtime/Random.hpp>
+#include <Luna/Runtime/Guid.hpp>
 
 using namespace Luna;
 using namespace Luna::GameGUIEditor;
@@ -30,7 +30,9 @@ void explorer_test()
     Path fixture(current);
     release_current_dir(current);
     c8 unique[GUID_STRING_LENGTH + 1] = {};
-    lupanic_if_failed(encode_guid(random_guid(), unique, GUID_STRING_LENGTH));
+    auto fixture_id = new_uuid_v4();
+    lupanic_if_failed(fixture_id);
+    lupanic_if_failed(encode_guid(fixture_id.get(), unique, GUID_STRING_LENGTH));
     fixture.push_back(unique);
     lupanic_if_failed(create_dir(fixture.encode().c_str()));
     luassert_always(app.open_working_directory(fixture));

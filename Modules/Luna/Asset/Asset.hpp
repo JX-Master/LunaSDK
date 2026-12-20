@@ -189,9 +189,8 @@ namespace Luna
         //! (@ref get_asset_data_unit_state returns @ref AssetDataUnitState::unregistered for their main data units).
         //! The user should call @ref register_asset on the handle to register the asset before she can really use the asset. The user can also 
         //! call @ref new_asset to create and register asset in one call.
-        //! @param[in] guid The asset GUID to fetch. If this is (0, 0), the system generates a random asset GUID, so
-        //! that one new asset entry is always created and returned.
-        //! @return Returns the asset handle with the specified GUID.
+        //! @param[in] guid The asset GUID to fetch. A zero GUID requests a new entry with a fresh UUIDv4.
+        //! @return Returns the asset handle, or a null handle if UUID generation fails.
         LUNA_ASSET_API asset_t get_asset(const Guid& guid = Guid(0, 0));
 
         //! Registers the specified asset.

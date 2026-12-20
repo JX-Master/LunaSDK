@@ -13,7 +13,6 @@
 #include <Luna/VFS/NativeFileSystem.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Module.hpp>
-#include <Luna/Runtime/Random.hpp>
 #include <Luna/Runtime/Guid.hpp>
 #include <cstdio>
 
@@ -611,7 +610,7 @@ int main()
     Meta::register_VFSPakTest_types();
     {
         c8 guid[GUID_STRING_LENGTH + 1]{};
-        lupanic_if_failed(encode_guid(random_guid(), guid, GUID_STRING_LENGTH));
+        lupanic_if_failed(encode_guid(must(new_uuid_v4()), guid, GUID_STRING_LENGTH));
         String directory("VFSPakTest-");
         directory.append(guid);
         lupanic_if_failed(Luna::create_dir(directory.c_str()));

@@ -10,6 +10,8 @@
 #include <Luna/Runtime/PlatformDefines.hpp>
 #define LUNA_RUNTIME_API LUNA_EXPORT
 #include "RandomImpl.hpp"
+#include "ErrorImpl.hpp"
+#include "Platform/Random.hpp"
 #include "../Mutex.hpp"
 #include <Luna/Runtime/Time.hpp>
 namespace Luna
@@ -25,7 +27,7 @@ namespace Luna
     {
         g_random_mutex = nullptr;
     }
-    LUNA_RUNTIME_API Ref<IRandom> new_random(u32 initial_seed)
+    LUNA_RUNTIME_API Ref<IRandom> new_random_number_generator(u32 initial_seed)
     {
         auto ret = new_object<Random>();
         ret->set_seed(initial_seed);
@@ -75,13 +77,20 @@ namespace Luna
         g_random_mutex->unlock();
         return r;
     }
-    LUNA_RUNTIME_API Guid random_guid()
+    LUNA_RUNTIME_API RV secure_random_bytes(void* buffer, usize size)
     {
-        g_random_mutex->wait();
+        if(!size) return ok;
+        if(!buffer) return E_BAD_ARGUMENTS;
+        return encode_platform_result(Platform::secure_random_bytes(buffer, size));
+    }
+    LUNA_RUNTIME_API R<Guid> new_uuid_v4()
+    {
         Guid guid;
-        guid.low = random_u64();
-        guid.high = random_u64();
-        g_random_mutex->unlock();
+        RV result = secure_random_bytes(&guid, sizeof(guid));
+        if(failed(result)) return result.errcode();
+        // RFC 9562 section 5.4, expressed in the numeric halves used by encode_guid.
+        guid.high = (guid.high & 0xffffffffffff0fffULL) | 0x4000ULL;
+        guid.low = (guid.low & 0x3fffffffffffffffULL) | 0x8000000000000000ULL;
         return guid;
     }
 }

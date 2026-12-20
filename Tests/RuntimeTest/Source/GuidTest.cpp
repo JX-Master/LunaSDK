@@ -9,6 +9,9 @@
 */
 #include "TestCommon.hpp"
 #include <Luna/Runtime/Guid.hpp>
+#include <Luna/Runtime/HashSet.hpp>
+#include <Luna/Runtime/Random.hpp>
+#include <Luna/Runtime/Thread.hpp>
 
 namespace Luna
 {
@@ -31,10 +34,76 @@ namespace Luna
         }
 
         static_assert(guid_constexpr_test());
+
+        void secure_random_bytes_test()
+        {
+            auto generator = new_random_number_generator(42);
+            u64 first = generator->gen_u64();
+            generator->set_seed(42);
+            lupanic_if_failed(secure_random_bytes(nullptr, 0));
+            luassert_always(secure_random_bytes(nullptr, 1).errcode() == E_BAD_ARGUMENTS);
+            u8 bytes[4099] = {};
+            bytes[0] = 0x5a;
+            bytes[4098] = 0xa5;
+            lupanic_if_failed(secure_random_bytes(bytes, 0));
+            luassert_always(bytes[0] == 0x5a);
+            lupanic_if_failed(secure_random_bytes(bytes + 1, 4097));
+            luassert_always(bytes[0] == 0x5a && bytes[4098] == 0xa5);
+            u8 zeroes[32] = {};
+            luassert_always(memcmp(bytes + 1, zeroes, sizeof(zeroes)) != 0);
+            luassert_always(memcmp(bytes + 4098 - sizeof(zeroes), zeroes, sizeof(zeroes)) != 0);
+            luassert_always(generator->gen_u64() == first);
+        }
+
+        struct UUIDBatch
+        {
+            Guid ids[256];
+        };
+
+        void generate_uuids(void* data)
+        {
+            auto& batch = *(UUIDBatch*)data;
+            for(Guid& id : batch.ids)
+            {
+                auto result = new_uuid_v4();
+                lupanic_if_failed(result);
+                id = result.get();
+            }
+        }
+
+        void uuid_v4_test()
+        {
+            UUIDBatch batches[4];
+            Vector<Ref<IThread>> workers;
+            for(auto& batch : batches)
+            {
+                auto thread = new_thread(generate_uuids, &batch);
+                lupanic_if_failed(thread);
+                workers.push_back(move(thread.get()));
+            }
+            for(auto& worker : workers) worker->wait();
+            HashSet<Guid> seen;
+            for(const auto& batch : batches)
+            {
+                for(const Guid& id : batch.ids)
+                {
+                    luassert_always(seen.insert(id).second);
+                    c8 text[GUID_STRING_LENGTH];
+                    lupanic_if_failed(encode_guid(id, text, sizeof(text)));
+                    luassert_always(text[14] == '4');
+                    luassert_always(text[19] == '8' || text[19] == '9' || text[19] == 'a' || text[19] == 'b');
+                    Guid decoded;
+                    lupanic_if_failed(decode_guid(text, sizeof(text), decoded));
+                    luassert_always(decoded == id);
+                }
+            }
+        }
     }
 
     void guid_test()
     {
+        secure_random_bytes_test();
+        uuid_v4_test();
         c8 buffer[GUID_STRING_LENGTH + 1];
         for(usize i = 0; i < sizeof(buffer); ++i) buffer[i] = '?';
         luassert_always(succeeded(encode_guid(TEST_GUID, buffer, sizeof(buffer))));

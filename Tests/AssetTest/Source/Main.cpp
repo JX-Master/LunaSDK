@@ -11,6 +11,7 @@
 #include <Luna/Asset/Asset.hpp>
 #include <Luna/Runtime/Assert.hpp>
 #include <Luna/Runtime/File.hpp>
+#include <Luna/Runtime/Guid.hpp>
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/PlatformDefines.hpp>
 #include <Luna/Runtime/Random.hpp>
@@ -680,7 +681,9 @@ namespace
             alpha.id, nullptr));
 
         const Path legacy_path("/AssetTest/Legacy.asset");
-        Guid legacy_guid = random_guid();
+        auto legacy_id = new_uuid_v4();
+        lupanic_if_failed(legacy_id);
+        Guid legacy_guid = legacy_id.get();
         write_legacy_meta_file(legacy_path, legacy_guid);
         lupanic_if_failed(Asset::load_assets_meta(legacy_path));
         auto legacy_asset_result = Asset::get_asset_by_path(legacy_path);

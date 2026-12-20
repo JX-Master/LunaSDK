@@ -22,7 +22,7 @@
 #include <Luna/RHIUtility/ResourceReadContext.hpp>
 #include <Luna/RHIUtility/ResourceWriteContext.hpp>
 #include <Luna/Image/RHIHelper.hpp>
-#include <Luna/Runtime/Random.hpp>
+#include <Luna/Runtime/Guid.hpp>
 #include <Luna/Runtime/HashMap.hpp>
 #include "../World.hpp"
 
@@ -366,10 +366,19 @@ namespace Luna
         EditorGUI::end_h_layout(context, header, gui_linear(GUI::LayoutAxis::x, 6.0f));
         if(s && EditorGUI::is_item_clicked(context, new_actor_button))
         {
-            auto iter = s->actors.emplace_back();
-            iter->guid = random_guid();
-            iter->name = "New Actor";
-            on_add_actor(s->actors.size() - 1);
+            auto id = new_uuid_v4();
+            if(failed(id))
+            {
+                auto _ = Window::message_box(explain(id.errcode()), "Failed to create actor", {"OK"},
+                    Window::MessageBoxIcon::error);
+            }
+            else
+            {
+                auto iter = s->actors.emplace_back();
+                iter->guid = id.get();
+                iter->name = "New Actor";
+                on_add_actor(s->actors.size() - 1);
+            }
         }
 
         GUI::ElementHandle scroll = EditorGUI::begin_scroll_view(context, context->make_id("scroll"), "Actor List Scroll",

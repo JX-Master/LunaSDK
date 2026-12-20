@@ -13,7 +13,6 @@
 #include <Luna/Runtime/Assert.hpp>
 #include <Luna/Runtime/Guid.hpp>
 #include <Luna/Runtime/Module.hpp>
-#include <Luna/Runtime/Random.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/VFS/VFS.hpp>
 #include <Luna/VFS/NativeFileSystem.hpp>
@@ -241,7 +240,9 @@ namespace
 
     void authoring_migration_test()
     {
-        Guid type = random_guid();
+        auto type_id = new_uuid_v4();
+        lupanic_if_failed(type_id);
+        Guid type = type_id.get();
         GameGUI::NodeTypeDesc runtime;
         runtime.type = type;
         runtime.name = "GameGUIEditorServiceTest.Migrated";
@@ -258,7 +259,9 @@ namespace
         lupanic_if_failed(GameGUIEditor::register_authoring_node_type(authoring));
 
         GameGUIEditor::AuthoringNodeRecord root;
-        root.id = random_guid();
+        auto root_id = new_uuid_v4();
+        lupanic_if_failed(root_id);
+        root.id = root_id.get();
         root.type = type;
         root.type_version = 1;
         Ref<GameGUIEditor::AuthoringDocument> source =
@@ -501,8 +504,12 @@ namespace
     void asset_boundary_test(GameGUIEditor::Service& service)
     {
         GameGUIEditor::AuthoringNodeRecord unknown;
-        unknown.id = random_guid();
-        unknown.type = random_guid();
+        auto node_id = new_uuid_v4();
+        lupanic_if_failed(node_id);
+        auto type_id = new_uuid_v4();
+        lupanic_if_failed(type_id);
+        unknown.id = node_id.get();
+        unknown.type = type_id.get();
         unknown.type_version = 19;
         unknown.name = "Unsupported";
         unknown.properties = Variant(VariantType::object);
@@ -601,7 +608,9 @@ int main()
     Path fixture(current_dir);
     release_current_dir(current_dir);
     c8 name[GUID_STRING_LENGTH + 1] = {};
-    lupanic_if_failed(encode_guid(random_guid(), name, GUID_STRING_LENGTH));
+    auto fixture_id = new_uuid_v4();
+    lupanic_if_failed(fixture_id);
+    lupanic_if_failed(encode_guid(fixture_id.get(), name, GUID_STRING_LENGTH));
     fixture.push_back(name);
     lupanic_if_failed(create_dir(fixture.encode().c_str()));
     {

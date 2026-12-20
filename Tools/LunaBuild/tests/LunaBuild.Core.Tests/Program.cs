@@ -238,7 +238,8 @@ internal static class Program
         {
             Write(host, file, "// graph fixture\n");
         }
-        Write(host, "B.mm.hpp", "@interface NativeObject\n@end\n");
+        Write(host, "Dependency.hpp", "//! @interface IDependency\nstruct IDependency {};\n");
+        Write(host, "B.mm.hpp", "// Native type\n    @interface NativeObject\n@end\n");
         var session = CreateSession(host);
         var graph = new CppTargetGraphGenerator().Generate(session.HostWorkspace, session.HostProject.PrimaryOptions, session.Targets, "Sample");
         var parses = graph.Nodes.Where(node => node.Command?.StartsWith("kind=luna.meta.parse\n", StringComparison.Ordinal) == true &&
@@ -262,6 +263,7 @@ internal static class Program
         }
         Equal(3, merge.Command!.Split('\n').Count(line => line.StartsWith("input=", StringComparison.Ordinal)), "all intermediates are passed to merge");
         Equal(5, merge.Outputs.Count, "merge owns three headers and two registration files");
+        True(upstreamMerge.Outputs.Any(id => id.EndsWith("Dependency.meta.generated.cpp", StringComparison.Ordinal)), "Doxygen interface comments preserve C++ registration");
         True(merge.Outputs.Any(id => id.EndsWith("Sample.meta.generated.mm", StringComparison.Ordinal)), "Objective-C++ registration language is preserved");
         var compiles = graph.Nodes.Where(node => node.Command?.StartsWith("kind=cpp.compile\n", StringComparison.Ordinal) == true &&
             node.Command.Contains("target=Meta.Sample\n", StringComparison.Ordinal)).ToArray();

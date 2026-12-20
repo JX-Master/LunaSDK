@@ -13,7 +13,6 @@
 #include <Luna/Runtime/Algorithm.hpp>
 #include <Luna/Runtime/Guid.hpp>
 #include <Luna/Runtime/HashSet.hpp>
-#include <Luna/Runtime/Random.hpp>
 #include <Luna/Runtime/Serialization.hpp>
 #include <Luna/VariantUtils/JSON.hpp>
 #include <Luna/VFS/VFS.hpp>
@@ -159,7 +158,9 @@ namespace Luna::Asset
         for(usize attempt = 0; attempt < 16; ++attempt)
         {
             c8 guid[GUID_STRING_LENGTH + 1]{};
-            lupanic_if_failed(encode_guid(random_guid(), guid, GUID_STRING_LENGTH));
+            auto id = new_uuid_v4();
+            if(failed(id)) return id.errcode();
+            lupanic_if_failed(encode_guid(id.get(), guid, GUID_STRING_LENGTH));
             String name(".luna-asset-");
             name.append(guid);
             name.append(".tmp");

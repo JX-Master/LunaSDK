@@ -18,7 +18,7 @@
 #include <Luna/Runtime/HashSet.hpp>
 #include <Luna/Runtime/Log.hpp>
 #include <Luna/Runtime/Mutex.hpp>
-#include <Luna/Runtime/Random.hpp>
+#include <Luna/Runtime/Guid.hpp>
 #include <Luna/Runtime/Reflection.hpp>
 #include <Luna/Runtime/SelfIndexedHashMap.hpp>
 #include <Luna/Runtime/Serialization.hpp>
@@ -340,24 +340,39 @@ namespace Luna
             return failed(result) && unwrap_errcode(result.errcode()) == E_META_FILE_NOT_FOUND ? RV(ok) : result;
         }
 
-        LUNA_ASSET_API asset_t get_asset(const Guid& guid)
+        static R<asset_t> get_asset_checked(Guid guid)
         {
             MutexGuard guard(g_assets_mutex);
             if(g_asset_registry_closing)
             {
                 lucheck_msg(false, "The asset registry is closing!");
-                return asset_t();
+                return E_ASSET_NOT_REGISTERED;
             }
             if(guid != Guid(0, 0))
             {
                 auto iter = g_assets.find(guid);
                 if(iter != g_assets.end()) return asset_t(iter->get());
             }
+            else
+            {
+                do
+                {
+                    auto id = new_uuid_v4();
+                    if(failed(id)) return id.errcode();
+                    guid = id.get();
+                } while(g_assets.find(guid) != g_assets.end());
+            }
             UniquePtr<AssetEntry> entry(memnew<AssetEntry>());
-            entry->guid = guid == Guid(0, 0) ? random_guid() : guid;
+            entry->guid = guid;
             asset_t asset(entry.get());
             g_assets.insert(move(entry));
             return asset;
+        }
+
+        LUNA_ASSET_API asset_t get_asset(const Guid& guid)
+        {
+            auto result = get_asset_checked(guid);
+            return succeeded(result) ? result.get() : asset_t();
         }
 
         LUNA_ASSET_API RV register_asset(asset_t asset, const Name& type)
@@ -388,7 +403,9 @@ namespace Luna
             }
             auto database = path.empty() ? nullptr : find_database(path);
             if(database && database->is_read_only()) return E_NOT_SUPPORTED;
-            asset_t asset = get_asset();
+            auto created = get_asset_checked(Guid());
+            if(failed(created)) return created.errcode();
+            asset_t asset = created.get();
             AssetEntry* entry = (AssetEntry*)asset.handle;
             if(save_meta)
             {
@@ -1044,7 +1061,7 @@ namespace Luna
                     MutexGuard guard(g_assets_mutex);
                     if(g_asset_path_mapping.find(new_path) != g_asset_path_mapping.end()) return E_ALREADY_EXISTS;
                 }
-                copied = get_asset(guid);
+                luset(copied, get_asset_checked(guid));
                 auto target = (AssetEntry*)copied.handle;
                 luexp(begin_asset_maintenance(target));
                 AssetMaintenanceGuard target_reservation{target};
@@ -1493,7 +1510,7 @@ namespace Luna
                         {
                             Guid guid;
                             luexp(deserialize(guid, data));
-                            *asset = Asset::get_asset(guid);
+                            luset(*asset, Asset::get_asset_checked(guid));
                         }
                     }
                     lucatchret;

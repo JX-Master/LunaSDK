@@ -8,6 +8,7 @@
 * @date 2019/3/24
 */
 #pragma once
+#include "Guid.hpp"
 #include "Interface.hpp"
 #include "Ref.hpp"
 #include "Random.generated.hpp"
@@ -22,8 +23,8 @@ namespace Luna
     //! @{
         
     //! @interface IRandom
-    //! Represents a Pseudo-random number generator.
-    struct [[Luna::interface("{c5a542f4-36be-45e7-8dba-9cb74adff098}")]] IRandom : virtual Interface
+    //! Represents a seedable pseudo-random number generator for numeric values.
+    struct [[Luna::interface("{5d5a211c-cdca-4f1e-a0ee-32dfd978cfb1}")]] IRandom : virtual Interface
     {
         //! Sets random seed for the generator.
         //! @param[in] seed The new random seed to set.
@@ -50,9 +51,6 @@ namespace Luna
         //! @param[in] range_end The maximum number that will be generated.
         //! @return Returns the generated number in range [`range_begin`, `range_end`].
         virtual f64 gen_f64(f64 range_begin, f64 range_end) = 0;
-        //! Generates one random GUID (Globally Unique Identifier).
-        //! @return Returns the generated GUID.
-        virtual Guid gen_guid() = 0;
     };
 
     //! Creates one new random number generator.
@@ -81,9 +79,15 @@ namespace Luna
     //! @param[in] range_end The maximum number that will be generated.
     //! @return Returns the generated number in range [`range_begin`, `range_end`].
     LUNA_RUNTIME_API f64 random_f64(f64 range_begin, f64 range_end);
-    //! Generates one random GUID (Globally Unique Identifier).
-    //! @return Returns the generated GUID.
-    LUNA_RUNTIME_API Guid random_guid();
+    //! Fills a byte range from the operating system's cryptographically secure random source.
+    //! @param[out] buffer The writable destination. May be null when `size` is zero.
+    //! @param[in] size The number of bytes to generate.
+    //! @return Returns @ref ok after filling the entire range, @ref E_BAD_ARGUMENTS for a null
+    //! destination with a nonzero size, or @ref E_BAD_PLATFORM_CALL if the system source fails.
+    //! @details This synchronous operation is thread-safe and independent of @ref IRandom.
+    //! A zero-length request always succeeds. Discard the entire range on failure, since
+    //! the system may already have written some bytes.
+    LUNA_RUNTIME_API RV secure_random_bytes(void* buffer, usize size);
 
     //! @}
 }

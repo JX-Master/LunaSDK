@@ -12,7 +12,6 @@
 #include <Luna/Runtime/File.hpp>
 #include <Luna/Runtime/Guid.hpp>
 #include <Luna/Runtime/Module.hpp>
-#include <Luna/Runtime/Random.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/VFS/VFS.hpp>
 #include <Luna/VFS/NativeFileSystem.hpp>
@@ -32,7 +31,9 @@ namespace
     NodeRecord make_node(const Guid& type, const c8* name = "")
     {
         NodeRecord node;
-        node.id = random_guid();
+        auto node_id = new_uuid_v4();
+        lupanic_if_failed(node_id);
+        node.id = node_id.get();
         node.type = type;
         node.name = name;
         node.properties = Variant(VariantType::object);
@@ -140,7 +141,9 @@ namespace
 
     void registry_and_state_test()
     {
-        Guid type = random_guid();
+        auto type_id = new_uuid_v4();
+        lupanic_if_failed(type_id);
+        Guid type = type_id.get();
         NodeTypeDesc desc;
         desc.type = type;
         desc.name = "GameGUITest.StatefulNode";
@@ -705,7 +708,9 @@ namespace
 
     void nested_asset_test()
     {
-        Asset::asset_t unloaded_asset = Asset::get_asset(random_guid());
+        auto asset_id = new_uuid_v4();
+        lupanic_if_failed(asset_id);
+        Asset::asset_t unloaded_asset = Asset::get_asset(asset_id.get());
         Ref<Document> unloaded_parent = make_single_node_document(make_asset_instance(unloaded_asset));
         InstanceDesc unloaded_desc;
         unloaded_desc.document = unloaded_parent;

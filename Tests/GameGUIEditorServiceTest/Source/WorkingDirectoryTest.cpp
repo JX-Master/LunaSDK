@@ -11,7 +11,6 @@
 #include <Luna/Asset/Database.hpp>
 #include <Luna/GameGUI/GameGUI.hpp>
 #include <Luna/Runtime/Guid.hpp>
-#include <Luna/Runtime/Random.hpp>
 #include <Luna/VFS/VFS.hpp>
 #include <Luna/VFS/NativeFileSystem.hpp>
 #include <filesystem>
@@ -114,7 +113,9 @@ void working_directory_test()
     Path fixture(current);
     release_current_dir(current);
     c8 unique[GUID_STRING_LENGTH + 1] = {};
-    lupanic_if_failed(encode_guid(random_guid(), unique, GUID_STRING_LENGTH));
+    auto fixture_id = new_uuid_v4();
+    lupanic_if_failed(fixture_id);
+    lupanic_if_failed(encode_guid(fixture_id.get(), unique, GUID_STRING_LENGTH));
     String fixture_name = "GameGUIWorkingDirectoryTest-";
     fixture_name.append(unique);
     fixture.push_back(fixture_name);

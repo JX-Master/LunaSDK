@@ -1,0 +1,7 @@
+LunaSDK provides two methods of generating random numbers: use the platform's secure random number generation interface, or use built-in Mersenne Twister random number generator.
+
+## Platform's secure random number generation
+Use `Luna::secure_random_bytes` when the application needs a more secure and unpredictable random number. This function invokes the underlying OS's random number generation method, which satisfy CTR_DRBG requirements of NIST SP800-90 standards. `Luna::secure_random_bytes` fills the user-provided memory with random bytes, so can be used to generate any kind of numbers with proper post-conversion.
+
+## Pseudo-random number generator
+`IRandom` interface provides another pseudo-random number generator. This interface uses Mersenne Twister (MT19937) algorithm to generate user-controlled pseudo-random number. This method is implemented totally in LunaSDK and does not require calling system APIs, so it has better performance than `Luna::secure_random_bytes`. It also allows the user to set the original seed for their pseudo-random number generator by calling `IRandom::set_seed`, this can be useful for achieving deterministic random behavior in some games. There is also a global `IRandom` instance, which can be used to generate random number by calling `random_xxx` functions, the seed of this generator is set when initializing LunaSDK, using `get_ticks` as the seed.

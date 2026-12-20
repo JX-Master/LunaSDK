@@ -11,7 +11,7 @@
 #include <Luna/Font/Font.hpp>
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/Runtime.hpp>
-#include <Luna/Runtime/Random.hpp>
+#include <Luna/Runtime/Guid.hpp>
 #include <Luna/Runtime/File.hpp>
 
 using namespace Luna;
@@ -48,7 +48,9 @@ namespace
             fixture = current;
             release_current_dir(current);
             c8 name[GUID_STRING_LENGTH + 1] = {};
-            lupanic_if_failed(encode_guid(random_guid(), name, GUID_STRING_LENGTH));
+            auto fixture_id = new_uuid_v4();
+            lupanic_if_failed(fixture_id);
+            lupanic_if_failed(encode_guid(fixture_id.get(), name, GUID_STRING_LENGTH));
             fixture.push_back(name);
             lupanic_if_failed(create_dir(fixture.encode().c_str()));
             luassert_always(app.open_working_directory(fixture));

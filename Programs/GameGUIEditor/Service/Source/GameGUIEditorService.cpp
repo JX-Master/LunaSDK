@@ -17,7 +17,6 @@
 #include <Luna/GameGUI/GameGUI.hpp>
 #include <Luna/Runtime/Guid.hpp>
 #include <Luna/Runtime/HashMap.hpp>
-#include <Luna/Runtime/Random.hpp>
 
 namespace Luna
 {
@@ -276,8 +275,10 @@ namespace Luna
                     }
                     else
                     {
-                        do node_id = random_guid();
-                        while(find_authoring_node(document, node_id));
+                        do
+                        {
+                            luset(node_id, new_uuid_v4());
+                        } while(find_authoring_node(document, node_id));
                     }
                     if(find_authoring_node(document, node_id))
                         return set_error(E_ALREADY_EXISTS, "The inserted GameGUI node ID already exists.");
@@ -802,7 +803,9 @@ namespace Luna
                 auto checked_folder = directory.get()->file_system->open_dir(folder);
                 if(!checked_folder.valid()) return checked_folder.errcode();
                 AuthoringNodeRecord root;
-                root.id = random_guid();
+                auto root_id = new_uuid_v4();
+                if(failed(root_id)) return root_id.errcode();
+                root.id = root_id.get();
                 root.type = GameGUI::get_flex_node_type();
                 auto descriptor = get_authoring_node_type(root.type);
                 if(!descriptor.valid()) return descriptor.errcode();

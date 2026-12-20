@@ -12,7 +12,6 @@
 #include <Luna/Pak/Pak.hpp>
 #include <Luna/Runtime/Guid.hpp>
 #include <Luna/Runtime/Module.hpp>
-#include <Luna/Runtime/Random.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Serialization.hpp>
 #include <Luna/VariantUtils/JSON.hpp>
@@ -60,7 +59,7 @@ static bool exists(const Path& path) { return succeeded(VFS::get_file_attribute(
 static AssetMetadata record(const c8* path)
 {
     AssetMetadata value;
-    value.guid = random_guid();
+    value.guid = must(new_uuid_v4());
     value.path = path;
     value.type = "DatabaseTest.Type";
     value.data_units.push_back({Name("Editor"), Name("Unregistered.Loader")});
@@ -397,7 +396,7 @@ int main()
     register_asset_loader(loader);
     register_asset_type({Name("DatabaseTest.Type"), loader.name});
     c8 guid[GUID_STRING_LENGTH + 1]{};
-    lupanic_if_failed(encode_guid(random_guid(), guid, GUID_STRING_LENGTH));
+    lupanic_if_failed(encode_guid(must(new_uuid_v4()), guid, GUID_STRING_LENGTH));
     String directory("AssetDatabaseTest-");
     directory.append(guid);
     lupanic_if_failed(Luna::create_dir(directory.c_str()));

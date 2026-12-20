@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace LunaBuild.Core;
 
@@ -1637,10 +1638,9 @@ public sealed class CppTargetGraphGenerator
         }
 
         var text = File.ReadAllText(path);
+        // Doxygen uses the same keywords in comments such as "//! @interface IRandom".
         return text.Contains("#import", StringComparison.Ordinal) ||
-            text.Contains("@class", StringComparison.Ordinal) ||
-            text.Contains("@interface", StringComparison.Ordinal) ||
-            text.Contains("@protocol", StringComparison.Ordinal) ||
+            Regex.IsMatch(text, @"^[ \t]*@(class|interface|protocol)\b", RegexOptions.Multiline) ||
             text.Contains("id<", StringComparison.Ordinal) ||
             text.Contains("NS_", StringComparison.Ordinal) ||
             text.Contains("NSView", StringComparison.Ordinal) ||

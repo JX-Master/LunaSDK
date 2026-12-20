@@ -18,4 +18,6 @@ The basic concepts and features of LunaSDK.
 * [[Time]]
 * [[Logs]]
 * [[Math Library]]
+* [[Random Number Generation]]
+* [[UUIDv4 Generation]]
 * [[Standard IO]]

@@ -180,7 +180,7 @@ static_assert(test_id.low == 10841387548328775719ULL, "Incorrect GUID values.");
 static_assert(test_id.high == 6697565509014014450ULL, "Incorrect GUID values.");
 ```
 
-GUIDs are used widely in LunaSDK for identifying assets, types, interfaces, objects and many other entities.
+GUIDs identify assets, types, interfaces and objects. To generate a fresh random identifier at runtime, include `<Luna/Runtime/Guid.hpp>` and call `new_uuid_v4()`. See [[UUIDv4 Generation]] for error handling and text encoding.
 
 ## Version type
 

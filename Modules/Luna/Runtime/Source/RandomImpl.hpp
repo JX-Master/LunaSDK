@@ -51,13 +51,6 @@ namespace Luna
             std::uniform_real_distribution<f64> dis(range_begin, range_end);
             return dis(m_engine);
         }
-        virtual Guid gen_guid() override
-        {
-            Guid guid;
-            guid.low = gen_u64();
-            guid.high = gen_u64();
-            return guid;
-        }
     };
 
     void random_init();

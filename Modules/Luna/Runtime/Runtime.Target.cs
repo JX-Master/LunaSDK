@@ -84,6 +84,10 @@ public sealed class RuntimeTargetRules : TargetRules
             {
                 SystemLibraries("dl", "log");
             }
+            if(Platform is BuildPlatform.MacOS or BuildPlatform.IOS)
+            {
+                Frameworks("Security");
+            }
         }
     }
 }

@@ -10,7 +10,6 @@
 #include "TestCommon.hpp"
 #include <Luna/Runtime/File.hpp>
 #include <Luna/Runtime/Guid.hpp>
-#include <Luna/Runtime/Random.hpp>
 #include <Luna/Runtime/String.hpp>
 #ifndef LUNA_PLATFORM_WINDOWS
 #include <unistd.h>
@@ -51,7 +50,9 @@ namespace Luna
     static void file_move_test()
     {
         c8 guid[GUID_STRING_LENGTH + 1] = {};
-        lupanic_if_failed(encode_guid(random_guid(), guid, GUID_STRING_LENGTH));
+        auto id = new_uuid_v4();
+        lupanic_if_failed(id);
+        lupanic_if_failed(encode_guid(id.get(), guid, GUID_STRING_LENGTH));
         String root("RuntimeFileMoveTest-");
         root.append(guid);
         lupanic_if_failed(create_dir(root.c_str()));

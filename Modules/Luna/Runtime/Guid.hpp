@@ -15,6 +15,12 @@ namespace Luna
     //! The number of characters in the canonical textual representation of a GUID.
     inline constexpr usize GUID_STRING_LENGTH = 36;
 
+    //! Generates a version 4 UUID using the operating system's secure random source.
+    //! @return Returns a nonzero @ref Guid with 122 random bits, version 4 and the RFC 9562
+    //! variant, or @ref E_BAD_PLATFORM_CALL if the system source fails.
+    //! @details This function is thread-safe. Use @ref encode_guid for canonical text.
+    LUNA_RUNTIME_API R<Guid> new_uuid_v4();
+
     //! Encodes one GUID into its canonical lowercase textual representation.
     //! @param[in] guid The GUID to encode.
     //! @param[out] out_buffer The buffer that receives exactly 36 characters. No null terminator is appended.
