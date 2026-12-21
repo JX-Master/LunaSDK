@@ -54,6 +54,44 @@ public sealed class LibZipTargetRules : TargetRules
     }
 }
 
+public sealed class MbedTLSTargetRules : TargetRules
+{
+    public MbedTLSTargetRules() : base("mbedtls", ".", "ThirdParty.Target.cs")
+    {
+        Kind = BuildTargetKind.StaticLibrary;
+    }
+
+    protected override void Configure(BuildWorkspace workspace, BuildOptions options)
+    {
+        var directory = SourceSdkPaths.DirectoryFor(workspace, "mbedtls");
+        var crypto = directory + "/tf-psa-crypto";
+        var drivers = crypto + "/drivers";
+        var everest = drivers + "/everest/include/tf-psa-crypto/private/everest";
+        var headers = new[] {
+            directory + "/include", crypto + "/include", drivers + "/builtin/include",
+            drivers + "/everest/include", drivers + "/p256-m", drivers + "/p256-m/p256-m",
+            "Tools/LunaSetup/SourceSdks/mbedtls"
+        };
+        Headers(directory + "/include/**.h", directory + "/library/*.h", crypto + "/include/**.h",
+            "Tools/LunaSetup/SourceSdks/mbedtls/*.h");
+        IncludeDirectories(headers);
+        PublicIncludeDirectories(headers);
+        IncludeDirectories(directory + "/library", crypto + "/core", crypto + "/dispatch",
+            crypto + "/extras", crypto + "/platform", crypto + "/utilities",
+            drivers + "/builtin/src", everest, everest + "/kremlib");
+        foreach(var source in SourceSdkPaths.SourcesFor(workspace, "mbedtls"))
+        {
+            Sources(directory + "/" + source);
+        }
+
+        // Keep the layout of PSA contexts identical in the library and in callback consumers.
+        var threading = Platform == BuildPlatform.Windows ? "MBEDTLS_THREADING_ALT" : "MBEDTLS_THREADING_PTHREAD";
+        var configuration = new[] { "MBEDTLS_THREADING_C", threading, "MBEDTLS_USER_CONFIG_FILE=<luna_mbedtls_config.h>" };
+        Defines(configuration);
+        PublicDefines(configuration);
+    }
+}
+
 public sealed class ZlibTargetRules : TargetRules
 {
     public ZlibTargetRules() : base("zlib", ".", "ThirdParty.Target.cs")

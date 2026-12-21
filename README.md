@@ -17,6 +17,7 @@ Specifications:
 * Job system and thread pool for asynchronous computing.
 * Render Hardware Interface (RHI) targeting Direct3D 12, Vulkan and Metal.
 * Window management API.
+* TLS 1.2 and 1.3 clients and servers with mutual authentication and custom transport callbacks.
 * CPPSL shader compilation pipeline targeting DXIL, SPIR-V and Metal.
 * Low-latency Audio Hardware Interface (AHI).
 * Human Interface Device API providing APIs to access input / output devices.
@@ -90,8 +91,10 @@ LunaSDK uses the following third party SDKs:
 1. [.NET](https://dotnet.microsoft.com) for implementing CPPSL (Cpp Shader Language) compiler (MIT License).
 1. [LLVM](https://llvm.org) for implementing CPPSL (Cpp Shader Language) compiler (Apache-2.0 License).
 1. [Phosphor Icons](https://phosphoricons.com) for icons used by GUI module (MIT License).
+1. [Mbed TLS and TF-PSA-Crypto](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-4.1.2) for the TLS module (Apache-2.0 license option).
+1. [SharpZipLib](https://github.com/icsharpcode/SharpZipLib) for extracting bzip2 archives in LunaSetup (MIT License).
 
-Run `setup.bat` on Windows or `setup.sh` on macOS to fetch the platform SDK archive into `SDKs`. The setup tool downloads LunaSDK's prebuilt third-party SDK bundle from the LunaSDK-ThirdPartySDKs release page.
+Run `setup.bat` on Windows or `setup.sh` on macOS to install dependencies in `SDKs`. LunaSetup downloads the prebuilt platform bundle from LunaSDK-ThirdPartySDKs and verifies the source archives pinned in [SourceSdks.json](Tools/LunaSetup/SourceSdks.json). LunaBuild compiles these sources along with the targets that use them.
 
 The following SDKs are not directly used LunaSDK, but part of their design and implementation is referred when developing similar functionalities in LunaSDK:
 

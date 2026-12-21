@@ -105,6 +105,7 @@ LunaSDK permanently assigns these category IDs in domain 0:
 | 6 | `LunaErrorCategory::NETWORK` | Network |
 | 7 | `LunaErrorCategory::RHI` | RHI |
 | 8 | `LunaErrorCategory::VFS` | VFS |
+| 9 | `LunaErrorCategory::TLS` | TLS |
 
 ### Local result value
 

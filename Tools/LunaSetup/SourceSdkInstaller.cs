@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using ICSharpCode.SharpZipLib.BZip2;
 
 internal static class SourceSdkInstaller
 {
@@ -28,7 +29,8 @@ internal static class SourceSdkInstaller
                 continue;
             }
 
-            var archivePath = Path.Combine(downloadDirectory, directoryName + ".tar.gz");
+            var extension = Path.GetExtension(new Uri(package.Url).AbsolutePath);
+            var archivePath = Path.Combine(downloadDirectory, directoryName + ".tar" + extension);
             await LunaSetupApp.DownloadAsync(package.Url, archivePath, force, package.Sha256);
 
             // Stage on the same filesystem as the installation so publication uses
@@ -40,9 +42,14 @@ internal static class SourceSdkInstaller
             {
                 Console.WriteLine($"Extracting {archivePath}");
                 using(var archive = File.OpenRead(archivePath))
-                using(var gzip = new GZipStream(archive, CompressionMode.Decompress))
+                using(Stream tar = extension switch
                 {
-                    TarFile.ExtractToDirectory(gzip, stagingDirectory, overwriteFiles: false);
+                    ".gz" => new GZipStream(archive, CompressionMode.Decompress),
+                    ".bz2" => new BZip2InputStream(archive),
+                    _ => throw new InvalidDataException($"Unsupported source archive: {package.Url}")
+                })
+                {
+                    TarFile.ExtractToDirectory(tar, stagingDirectory, overwriteFiles: false);
                 }
                 var contentDirectory = Path.Combine(stagingDirectory, directoryName);
                 if(!Directory.Exists(contentDirectory))
