@@ -3,10 +3,6 @@ Documents in this directory are drafts awaiting review and promotion into the us
 ## LunaBuild
 - [[Creating an External LunaSDK Project]]
 
-## Runtime
-- [[System Random Bytes]]
-- [[UUIDv4 Generation]]
-
 ## Window
 - [[Application Main Menus]]
 - [[Message Boxes]]
@@ -22,6 +18,19 @@ Documents in this directory are drafts awaiting review and promotion into the us
 ## TLSNetwork
 - [[TLS over TCP]]
 - [[Polling TLS Connections]]
+
+## HTTP
+- [[HTTP Client]]
+- [[HTTP Client Messages]]
+- [[Polling HTTP Clients]]
+- [[Buffered HTTP Responses]]
+- [[Streaming HTTP Responses]]
+- [[HTTP Transports]]
+
+## HTTPS
+- [[HTTPS Client]]
+- [[HTTPS Server]]
+- [[Mutual TLS for HTTPS]]
 
 ## Zip
 - [[Zip Archives]]
