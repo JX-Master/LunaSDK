@@ -180,7 +180,7 @@ static_assert(test_id.low == 10841387548328775719ULL, "Incorrect GUID values.");
 static_assert(test_id.high == 6697565509014014450ULL, "Incorrect GUID values.");
 ```
 
-GUIDs identify assets, types, interfaces and objects. To generate a fresh random identifier at runtime, include `<Luna/Runtime/Guid.hpp>` and call `new_uuid_v4()`. See [[UUIDv4 Generation]] for error handling and text encoding.
+GUIDs identify assets, types, interfaces and objects. To generate a fresh random identifier at runtime, include `<Luna/Runtime/Guid.hpp>` and call `Luna::new_uuid_v4`.
 
 ## Version type
 
