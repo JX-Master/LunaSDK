@@ -97,4 +97,5 @@ The first release excludes streaming uploads, streaming server handlers, client 
 First refactor the shared codec and run HTTPTest and MCPTest. Add buffered client loopback tests, then streaming and backpressure tests, then exercise the same cases through the transport interface. Cover fragmented lines, informational replies, early final responses, repeated fields, framing conflicts, short writes, pipelined requests, reuse, event overflow, cancellation, expiration and truncation. Verify bounded memory when one chunk exceeds the ring and another connection must progress.
 
 ## Version history
-* **2026/12/22** Approved the HTTP client, buffered and streaming reception, and shared transport extension. Implementation is pending.
+* **2026/12/22** Approved the HTTP client, buffered and streaming reception, and shared transport extension.
+* **2026/12/22** Implemented the shared decoder, transport extension and client. Added HTTPClientTest for wire framing, delivery, deadlines and pool behavior.

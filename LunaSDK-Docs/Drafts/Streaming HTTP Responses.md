@@ -1,4 +1,4 @@
-The planned streaming mode delivers decoded HTTP response content incrementally. A download, snapshot import or long-lived feed can exceed the size of the in-memory buffer. The application controls consumption and decides when to commit the result.
+The streaming mode delivers decoded HTTP response content incrementally. A download, snapshot import or long-lived feed can exceed the size of the in-memory buffer. The application controls consumption and decides when to commit the result.
 
 ## Concepts
 

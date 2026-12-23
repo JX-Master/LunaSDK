@@ -115,7 +115,7 @@ qRmtcqYOAA==
     }
 
     static Ref<IContext> make_context(Role role, bool mutual, TLS::Version version,
-        const c8* server_cert = SERVER_CERT, bool revoke = false)
+        const c8* server_cert = SERVER_CERT, bool revoke = false, const c8* protocol = "test/1")
     {
         ContextDesc desc;
         desc.role = role;
@@ -141,9 +141,8 @@ qRmtcqYOAA==
             crl = must(new_certificate_revocation_list(bytes(CLIENT_CRL)));
             desc.trust.crl = crl.get();
         }
-        c8 protocol[] = "test/1";
         const c8* protocols[] = {protocol};
-        desc.alpn_protocols = {protocols, 1};
+        if(protocol) desc.alpn_protocols = {protocols, 1};
         return must(new_context(desc));
     }
 }

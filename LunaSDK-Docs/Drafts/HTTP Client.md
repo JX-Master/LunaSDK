@@ -1,7 +1,4 @@
-The planned HTTP client sends HTTP/1.1 requests to one service using non-blocking [[Sockets]]. It owns connection setup, a bounded queue and a reusable connection pool. The application supplies the destination, drives progress and chooses how to consume each response.
-
-> [!info] Design draft
-> The client API is pending implementation. [[HTTP Server]] describes the existing server.
+The HTTP client sends HTTP/1.1 requests to one service using non-blocking [[Sockets]]. It owns connection setup, a bounded queue and a reusable connection pool. The application supplies the destination, drives progress and chooses how to consume each response.
 
 ## Concepts
 
@@ -52,4 +49,27 @@ For a different service, address or security policy, create another client. Drai
 
 ## Example
 
+The following helper submits a buffered GET to an initialized client and waits for its result. Give it a dedicated client because it consumes that client's events. A shared event loop should dispatch each event by exchange identity.
+
+```cpp
+R<HTTP::ClientResponse> fetch(HTTP::IClient* client)
+{
+    HTTP::ClientRequest request;
+    request.target = "/health";
+    auto submitted = client->submit(move(request));
+    if(!submitted.valid()) return submitted.errcode();
+    HTTP::ClientEvent event;
+    for(;;)
+    {
+        auto count = client->poll({&event, 1}, U32_MAX);
+        if(!count.valid()) return count.errcode();
+        if(count.get()) return event.exchange->take_response();
+    }
+}
+```
+
+Check both the SDK result and the returned HTTP status code. A completed 503 response may carry a useful error body.
+
 A service offers a live feed and short queries. Use one client with at least two connection slots. Submit the feed in streaming mode and a query in buffered mode. While the feed occupies its connection, the query can finish on another connection. A client limited to one connection queues the query until the feed ends or is cancelled.
+
+Run `dotnet run --project LunaBuild.csproj -- run --target HTTPClientTest` for a loopback example covering both receive modes, connection reuse, cancellation, deadlines and fragmented responses.

@@ -1,4 +1,4 @@
-Buffered reception is the planned default for the [[HTTP Client]]. It collects one complete response in memory and hands ownership of its bytes to the application. This mode suits small documents and bounded API replies.
+Buffered reception is the default for the [[HTTP Client]]. It collects one complete response in memory and hands ownership of its bytes to the application. This mode suits small documents and bounded API replies.
 
 ## Concepts
 

@@ -1,7 +1,4 @@
-The planned HTTPS client sends HTTP/1.1 requests over authenticated [[TLS Connections]]. It returns the same `HTTP::IClient` used for plain HTTP. Applications can keep their request, event and response handling when they switch to a secure endpoint.
-
-> [!info] Design draft
-> The HTTPS adapter and HTTP client are pending implementation. The underlying [[TLS]] and [[TLS over TCP]] facilities are available.
+The HTTPS client sends HTTP/1.1 requests over authenticated [[TLS Connections]]. It returns the same `HTTP::IClient` used for plain HTTP. Applications can keep their request, event and response handling when they switch to a secure endpoint.
 
 ## Concepts
 
@@ -43,3 +40,5 @@ Create a replacement client for a changed identity, trust policy or destination.
 ## Example
 
 The application resolves `orders.example.com` to `192.0.2.8` and selects port 8443. TCP connects to that address. TLS verifies `orders.example.com` and sends the name in SNI. HTTP generates `Host: orders.example.com:8443`. A request for `/orders` contains no DNS result in its target.
+
+Run `dotnet run --project LunaBuild.csproj -- run --target HTTPSTest` to exercise both HTTPS roles on loopback. After the build finishes, run `python Tests/HTTPSTest/Interop.py <path-to-HTTPSTest>` with the executable path printed by LunaBuild. The script uses Python's OpenSSL-backed sockets and the repository's disposable test certificates. It checks both roles, including closure-delimited responses and truncated connections.

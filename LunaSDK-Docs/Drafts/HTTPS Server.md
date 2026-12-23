@@ -1,7 +1,4 @@
-The planned HTTPS server runs the existing [[HTTP Server]] over TLS. Each accepted socket completes authentication before the HTTP parser or application handler receives data. The listener, poll loop and buffered request handler retain their existing roles.
-
-> [!info] Design draft
-> This page describes the planned HTTPS factory. The current plain HTTP listener does not perform TLS negotiation.
+The HTTPS server runs the existing [[HTTP Server]] over TLS. Each accepted socket completes authentication before the HTTP parser or application handler receives data. The listener, poll loop and buffered request handler retain their existing roles.
 
 ## Concepts
 

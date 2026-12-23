@@ -1,4 +1,4 @@
-The planned `HTTP::IClient::poll` advances queued requests and reports their progress on the calling thread. It lets applications integrate HTTP work into a frame loop or run a dedicated owner loop. It uses [[Socket Polling]] internally.
+`HTTP::IClient::poll` advances queued requests and reports their progress on the calling thread. It lets applications integrate HTTP work into a frame loop or run a dedicated owner loop. It uses [[Socket Polling]] internally.
 
 ## Concepts
 

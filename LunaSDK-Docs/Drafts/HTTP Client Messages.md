@@ -1,4 +1,4 @@
-The planned client message types describe a buffered outgoing request and an incoming response whose head can be inspected before the body finishes. They reuse the header conventions of [[HTTP Messages]] and leave the existing server handler unchanged.
+The client message types describe a buffered outgoing request and an incoming response whose head can be inspected before the body finishes. They reuse the header conventions of [[HTTP Messages]] and leave the existing server handler unchanged.
 
 ## Concepts
 

@@ -9,7 +9,7 @@ public sealed class HTTPTargetRules : TargetRules
             rulesPath: "Modules/Luna/HTTP/HTTP.Target.cs")
     {
         Headers("*.hpp", "Source/**.hpp");
-        MetaHeaders("HTTP.hpp", "Source/HTTPImpl.hpp");
+        MetaHeaders("Server.hpp", "Client.hpp", "Transport.hpp", "Source/HTTPImpl.hpp", "Source/ClientImpl.hpp");
         Sources("Source/**.cpp");
         DependsOn("Runtime", "Network");
     }

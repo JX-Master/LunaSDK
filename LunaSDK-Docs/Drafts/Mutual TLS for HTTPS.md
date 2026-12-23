@@ -1,4 +1,4 @@
-The planned HTTPS adapter supports mutual TLS (mTLS) for services that require callers to present certificates. It lets a server authenticate the presenting client during the handshake and authorize that identity for each HTTP request.
+The HTTPS adapter supports mutual TLS (mTLS) for services that require callers to present certificates. It lets a server authenticate the presenting client during the handshake and authorize that identity for each HTTP request.
 
 ## Concepts
 

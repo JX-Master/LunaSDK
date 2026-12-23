@@ -74,4 +74,5 @@ Applications can reuse the same HTTP handlers, exchange objects and buffered or 
 Run the HTTP protocol suite through both transports. Exercise ordinary TLS and mTLS on IPv4 and IPv6, DNS and IP identities, negotiated and absent ALPN, rejection of other protocols, handshake deadlines, wrong roles, missing or revoked credentials, simultaneous clients with distinct identities and persistent reuse. Force opposite-direction waits, short writes, ring backpressure with buffered plaintext, clean closure and truncation. Verify that a failed peer leaves other clients and the listener operational. Include an independent HTTPS peer in both roles and the intended deployment's certificate encoding.
 
 ## Version history
-* **2026/12/22** Approved a separate HTTPS adapter for the HTTP client and server, including mutual authentication and peer identity delivery. Implementation is pending.
+* **2026/12/22** Approved a separate HTTPS adapter for the HTTP client and server, including mutual authentication and peer identity delivery.
+* **2026/12/22** Implemented the HTTPS module. Added HTTPSTest and independent OpenSSL interoperability coverage for both roles.

@@ -2,7 +2,7 @@
 
 The HTTP module provides a bounded, event-driven HTTP/1.x origin server over the non-blocking sockets and socket poller supplied by Network. It accepts TCP connections, incrementally parses fragmented requests, invokes an application handler after a complete request is available, serializes the returned response, and manages persistent connections without assigning one blocking thread to each client.
 
-The initial server is designed for local tools and small embedded services. It supports HTTP/1.1, basic HTTP/1.0 interoperability, fixed-length and chunked request bodies, trailers, `Expect: 100-continue`, persistent HTTP/1.1 connections, and pipelined requests. It does not provide TLS, HTTP clients, routing, authentication, compression, static files, WebSocket, HTTP/2, HTTP/3, request or response streaming, proxy behavior, or automatic worker dispatch. See [[HTTP Messages]] for the request and response data model.
+The server supports HTTP/1.1, basic HTTP/1.0 interoperability, fixed-length and chunked request bodies, trailers, `Expect: 100-continue`, persistent HTTP/1.1 connections and pipelined requests. See [[HTTP Messages]] for the buffered handler model. Use [[HTTPS Server]] to authenticate and encrypt connections. For outbound requests see [[HTTP Client]] and [[HTTPS Client]].
 
 ## Concepts
 
@@ -73,7 +73,7 @@ Oversized request lines, field sections, and bodies receive fixed protocol error
 
 ### Deployment boundary
 
-The HTTP server can bind any IPv4 or IPv6 address supplied by the application. Binding `IPV4_ADDRESS_ANY` or `IPV6_ADDRESS_ANY` may expose the service on every matching network interface. The module does not add TLS, authentication, authorization, origin policy, or proxy trust rules. An application must supply those facilities before exposing an HTTP server outside its intended trust boundary.
+The HTTP server can bind any IPv4 or IPv6 address supplied by the application. Binding `IPV4_ADDRESS_ANY` or `IPV6_ADDRESS_ANY` may expose the service on every matching network interface. `HTTP::new_server` serves plaintext. Select `HTTPS::new_server` for TLS and configure credentials and trust according to the intended deployment. The application controls authorization, origin policy and proxy trust.
 
 ## Programming guide
 

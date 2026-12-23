@@ -2,7 +2,7 @@
 
 The HTTP module provides a transport-independent message model for completely received HTTP requests and buffered HTTP responses. The model preserves protocol information that applications may need, including duplicate field lines, request-target bytes, query text, trailers, body bytes, protocol version, and the remote endpoint.
 
-The current message model is used by [[HTTP Server]], but it does not perform routing, URL decoding, media-type decoding, JSON parsing, authentication, cookie processing, or application validation. Those policies belong to the consumer above HTTP.
+This page describes the types used by [[HTTP Server]] and [[HTTPS Server]]. See [[HTTP Client Messages]] for outgoing requests and received responses. Routing, URL decoding, media-type decoding, JSON parsing, authentication, cookie processing and application validation belong to the consumer above HTTP.
 
 Include the public API with:
 

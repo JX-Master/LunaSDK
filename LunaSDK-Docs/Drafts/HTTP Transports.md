@@ -1,4 +1,4 @@
-The planned transport extension lets the [[HTTP Client]] and [[HTTP Server]] use a common HTTP/1.x codec over plain TCP or an authenticated byte stream. It is intended for transport adapters. Ordinary applications choose the HTTP or HTTPS factory.
+The transport extension lets the [[HTTP Client]] and [[HTTP Server]] use a common HTTP/1.x codec over plain TCP or an authenticated byte stream. It is intended for transport adapters. Ordinary applications choose the HTTP or HTTPS factory.
 
 ## Concepts
 
@@ -19,7 +19,9 @@ A pending operation records what to retry. The returned `Network::SocketEventFla
 
 ### Create a binding
 
-Initialize HTTP and the transport provider before creating the owner. Include `<Luna/HTTP/Transport.hpp>` when implementing the extension. Supply a `TransportFactory` taking one `Network::ITCPSocket*` and returning `R<Ref<HTTP::ITransport>>`. Retain any settings needed after the creator returns. Supply the default authority port for the client transport. For server dispatch, pair the request handler with its own connection's transport if the adapter supplies peer metadata.
+Initialize HTTP and the transport provider before creating the owner. Include `<Luna/HTTP/Transport.hpp>` when implementing the extension. Supply a `TransportFactory` taking one `Network::ITCPSocket*` and returning `R<Ref<HTTP::ITransport>>`. Retain any settings needed after the creator returns.
+
+Call `HTTP::new_client_with_transport(endpoint, options, default_port, move(factory))`. The default port determines whether the authority needs a port suffix. For a listener, use `HTTP::new_server_with_transport(address, move(factory), move(handler), options)`. Its `TransportRequestHandler` receives the request and the corresponding `ITransport*`. Borrow that transport for connection metadata only. HTTP owns all I/O.
 
 HTTP invokes the factory only after `connect` reaches `connected` or `accept` succeeds. Create a separate transport for each socket. An adapter must leave the existing registration and socket open. If binding fails, HTTP releases that connection. Use [[TLS over TCP]] for the secure binding.
 
