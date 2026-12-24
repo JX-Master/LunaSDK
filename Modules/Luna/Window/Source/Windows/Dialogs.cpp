@@ -61,7 +61,7 @@ namespace Luna
             ofn.lStructSize = sizeof(ofn);
             ofn.hwndOwner = NULL;
             wchar_t out[2048];
-            if (initial_dir != Path())
+            if (initial_dir.valid())
             {
                 auto path_str = initial_dir.encode(PathSeparator::back_slash, true);
                 utf8_to_utf16((char16_t*)out, 2048, path_str.c_str());
@@ -207,7 +207,7 @@ namespace Luna
             wfilter.push_back('\0');
             // Translate initial path if have.
             wchar_t out[1024];
-            if (initial_file_path != Path())
+            if (initial_file_path.valid())
             {
                 auto path_str = initial_file_path.encode(PathSeparator::back_slash, true);
                 utf8_to_utf16((char16_t*)out, 1024, path_str.c_str());
@@ -269,7 +269,7 @@ namespace Luna
                 pfd->SetTitle(wtitle);
             }
 
-            if (initial_dir != Path())
+            if (initial_dir.valid())
             {
                 PIDLIST_ABSOLUTE pidl;
                 WCHAR wstarting_dir[MAX_PATH];
@@ -313,7 +313,7 @@ namespace Luna
                     }
                 }
             }
-            if (path == Path())
+            if (!path.valid())
             {
                 return E_BAD_PLATFORM_CALL;
             }

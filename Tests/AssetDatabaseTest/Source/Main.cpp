@@ -317,15 +317,18 @@ static void conflicts_and_conversion(CountingFileSystem* storage)
     lupanic_if_failed(register_asset_database(exported));
     luassert_always(get_asset_guid(must(get_asset_by_path("/DatabaseTest/exported/Nested/Legacy"))) == original.guid);
     lupanic_if_failed(unregister_asset_database(exported));
-    // An empty relative VFS root covers relative paths, but never owns dynamic assets without paths.
-    lupanic_if_failed(VFS::mount(storage, Path()));
-    auto relative = must(open_file_database(Path(), "exported/assets.db"));
+    // A relative "." VFS root covers relative paths, while unset Path() is rejected for mounts/databases
+    // and never owns dynamic assets without paths.
+    expect_error(VFS::mount(storage, Path()), E_BAD_ARGUMENTS);
+    expect_error(open_file_database(Path(), "exported/assets.db"), E_BAD_ARGUMENTS);
+    lupanic_if_failed(VFS::mount(storage, Path(".")));
+    auto relative = must(open_file_database(Path("."), "exported/assets.db"));
     lupanic_if_failed(register_asset_database(relative));
     luassert_always(get_asset_guid(must(get_asset_by_path("Nested/Legacy"))) == original.guid);
     auto dynamic_asset = must(new_asset(Path(), "DatabaseTest.Type", false));
     lupanic_if_failed(unregister_asset_database(relative));
     luassert_always(get_asset_type(dynamic_asset) == "DatabaseTest.Type");
-    lupanic_if_failed(VFS::unmount(Path()));
+    lupanic_if_failed(VFS::unmount(Path(".")));
     puts("Database ownership, independent export and relative roots passed.");
 }
 

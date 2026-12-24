@@ -235,7 +235,7 @@ namespace Luna
                 Variant metadata;
                 Variant params(VariantType::object);
                 params["working_directory_id"] = selected_directory;
-                params["relative_directory"] = selected_folder.encode().c_str();
+                if(selected_folder.valid()) params["relative_directory"] = selected_folder.encode().c_str();
                 if(!invoke(GameGUIEditor::CREATE_DOCUMENT_URL, params, metadata))
                     return false;
                 DocumentView document;

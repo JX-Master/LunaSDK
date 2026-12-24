@@ -303,16 +303,16 @@ namespace Luna
                 Path relative = database_relative_path(target->get_root(), path);
                 auto record = metadata_from_file(file, relative);
                 bool same = previous_database == find_database(path) &&
-                    (previous_path.empty() || database_contains(target->get_root(), previous_path));
+                    (!previous_path.valid() || database_contains(target->get_root(), previous_path));
                 if(same)
                 {
-                    return target->write_record(record, previous_path.empty() ? Path() :
+                    return target->write_record(record, !previous_path.valid() ? Path() :
                         database_relative_path(target->get_root(), previous_path));
                 }
                 auto old_target = target->read_record(relative);
                 if(failed(old_target) && unwrap_errcode(old_target.errcode()) != E_META_FILE_NOT_FOUND) return old_target.errcode();
                 luexp(target->write_record(record));
-                if(!previous_path.empty())
+                if(previous_path.valid())
                 {
                     auto source_result = previous_database ? R<Ref<IAssetDatabase>>(Ref<IAssetDatabase>(previous_database)) : resolve_database(previous_path);
                     RV removed = source_result.valid() ? source_result.get()->remove_record(
@@ -333,7 +333,7 @@ namespace Luna
 
         static RV remove_metadata_at(const Path& path, IAssetDatabase* database)
         {
-            if(path.empty()) return ok;
+            if(!path.valid()) return ok;
             auto provider = database ? R<Ref<IAssetDatabase>>(Ref<IAssetDatabase>(database)) : resolve_database(path);
             if(failed(provider)) return provider.errcode();
             auto result = provider.get()->remove_record(database_relative_path(provider.get()->get_root(), path));
@@ -393,15 +393,18 @@ namespace Luna
             MutexGuard metadata_guard(g_metadata_mutex);
             if(g_asset_registry_closing) return E_ASSET_NOT_REGISTERED;
             if(type.empty()) return E_BAD_ARGUMENTS;
-            if(save_meta && path.empty()) return E_EMPTY_ASSET_PATH;
-            auto valid = validate_database_path(path, false, true);
-            if(failed(valid)) return valid.errcode();
+            if(save_meta && !path.valid()) return E_EMPTY_ASSET_PATH;
+            if(path.valid())
+            {
+                auto valid = validate_database_path(path, false, false);
+                if(failed(valid)) return valid.errcode();
+            }
             {
                 MutexGuard guard(g_assets_mutex);
                 auto found = g_asset_path_mapping.find(path);
-                if(!path.empty() && found != g_asset_path_mapping.end()) return found->second;
+                if(path.valid() && found != g_asset_path_mapping.end()) return found->second;
             }
-            auto database = path.empty() ? nullptr : find_database(path);
+            auto database = !path.valid() ? nullptr : find_database(path);
             if(database && database->is_read_only()) return E_NOT_SUPPORTED;
             auto created = get_asset_checked(Guid());
             if(failed(created)) return created.errcode();
@@ -423,7 +426,7 @@ namespace Luna
             entry->database = database;
             entry->type = type;
             ++entry->main_data_unit.revision;
-            if(!path.empty()) g_asset_path_mapping.insert(make_pair(path, asset));
+            if(path.valid()) g_asset_path_mapping.insert(make_pair(path, asset));
             return asset;
         }
 
@@ -449,10 +452,10 @@ namespace Luna
 
         static void clear_asset_registration(AssetEntry* entry)
         {
-            if(!entry->path.empty()) g_asset_path_mapping.erase(entry->path);
+            if(entry->path.valid()) g_asset_path_mapping.erase(entry->path);
             entry->type.reset();
-            entry->path.clear();
-            entry->metadata_path.clear();
+            entry->path.reset();
+            entry->metadata_path.reset();
             entry->database = nullptr;
             entry->data_units.clear();
             entry->main_data_unit.data = nullptr;
@@ -530,7 +533,7 @@ namespace Luna
                 LockGuard entry_guard(entry->lock);
                 // All error conditions were checked while reserving existing entries.
                 luassert_always(succeeded(reconcile_asset_meta_file(entry, info->meta_file, entry->path != info->path, true)));
-                if(!entry->path.empty()) g_asset_path_mapping.erase(entry->path);
+                if(entry->path.valid()) g_asset_path_mapping.erase(entry->path);
                 entry->path = info->path;
                 entry->metadata_path = info->path;
                 entry->database = info->database;
@@ -577,7 +580,7 @@ namespace Luna
                     for(auto& asset : g_assets)
                     {
                         LockGuard entry_guard(asset->lock);
-                        if(!asset->type.empty() && !asset->path.empty() && database_contains(root, asset->path)) return E_ALREADY_EXISTS;
+                        if(!asset->type.empty() && asset->path.valid() && database_contains(root, asset->path)) return E_ALREADY_EXISTS;
                     }
                 }
                 lulet(records, database->get_records());
@@ -740,7 +743,7 @@ namespace Luna
                 luexp(begin_asset_maintenance(entry));
                 AssetMaintenanceGuard reservation{entry};
                 Path path = get_asset_path(asset);
-                if(path.empty()) return E_EMPTY_ASSET_PATH;
+                if(!path.valid()) return E_EMPTY_ASSET_PATH;
                 lulet(file, read_metadata_at(path));
                 if(file.guid != entry->guid) return E_BAD_DATA;
                 auto database = find_database(path);
@@ -769,7 +772,7 @@ namespace Luna
                 {
                     LockGuard guard(entry->lock);
                     if(entry->type.empty()) return E_ASSET_NOT_REGISTERED;
-                    if(entry->path.empty()) return E_EMPTY_ASSET_PATH;
+                    if(!entry->path.valid()) return E_EMPTY_ASSET_PATH;
                     path = entry->path;
                     previous = entry->metadata_path;
                     old_database = entry->database;
@@ -810,22 +813,25 @@ namespace Luna
         LUNA_ASSET_API RV set_asset_path(asset_t asset, const Path& path)
         {
             MutexGuard metadata_guard(g_metadata_mutex);
-            auto valid = validate_database_path(path, false, true);
-            if(failed(valid)) return valid;
+            if(path.valid())
+            {
+                auto valid = validate_database_path(path, false, false);
+                if(failed(valid)) return valid;
+            }
             lucheck_msg(asset.handle, "Asset handle must not be null!");
             AssetEntry* entry = (AssetEntry*)asset.handle;
             MutexGuard registry_guard(g_assets_mutex);
             LockGuard entry_guard(entry->lock);
             if(entry->maintenance || has_asset_data_unit_operation(entry)) return Asset::E_ASSET_DATA_UNIT_BUSY;
             if(entry->path == path) return ok;
-            if(!path.empty())
+            if(path.valid())
             {
                 auto iter = g_asset_path_mapping.find(path);
                 if(iter != g_asset_path_mapping.end() && iter->second != asset) return E_ALREADY_EXISTS;
             }
-            if(!entry->path.empty()) g_asset_path_mapping.erase(entry->path);
+            if(entry->path.valid()) g_asset_path_mapping.erase(entry->path);
             entry->path = path;
-            if(!path.empty()) g_asset_path_mapping.insert_or_assign(path, asset);
+            if(path.valid()) g_asset_path_mapping.insert_or_assign(path, asset);
             return ok;
         }
 
@@ -834,7 +840,7 @@ namespace Luna
             lucheck_msg(asset.handle, "Asset handle must not be null!");
             AssetEntry* entry = (AssetEntry*)asset.handle;
             LockGuard guard(entry->lock);
-            if(entry->path.empty()) return Name();
+            if(!entry->path.valid() || entry->path.size() == 0) return Name();
             return entry->path.filename();
         }
 
@@ -874,7 +880,7 @@ namespace Luna
             MutexGuard metadata_guard(g_metadata_mutex);
             if(!asset) return E_BAD_ARGUMENTS;
             Path path = get_asset_path(asset);
-            if(path.empty()) return E_ASSET_NOT_REGISTERED;
+            if(!path.valid() || path.size() == 0) return E_ASSET_NOT_REGISTERED;
             Name filename = path.back();
             auto database = find_database(path);
             path.pop_back();
@@ -922,7 +928,7 @@ namespace Luna
                     path.push_back(name);
                     luexp(VFS::delete_file(path));
                 }
-                luexp(remove_metadata_at(entry->metadata_path.empty() ? entry->path : entry->metadata_path, entry->database));
+                luexp(remove_metadata_at(!entry->metadata_path.valid() ? entry->path : entry->metadata_path, entry->database));
                 MutexGuard guard(g_assets_mutex);
                 LockGuard entry_guard(entry->lock);
                 if(entry->main_data_unit.data) old_data.push_back(move(entry->main_data_unit.data));
@@ -996,7 +1002,7 @@ namespace Luna
         {
             MutexGuard metadata_guard(g_metadata_mutex);
             if(!asset) return E_BAD_ARGUMENTS;
-            if(new_path.empty()) return E_EMPTY_ASSET_PATH;
+            if(!new_path.valid()) return E_EMPTY_ASSET_PATH;
             auto valid = validate_database_path(new_path, false);
             if(failed(valid)) return valid;
             auto entry = (AssetEntry*)asset.handle;
@@ -1006,7 +1012,7 @@ namespace Luna
                 AssetMaintenanceGuard reservation{entry};
                 Path old_path = get_asset_path(asset);
                 if(old_path == new_path) return ok;
-                if(old_path.empty() || entry->type.empty()) return E_ASSET_NOT_REGISTERED;
+                if(!old_path.valid() || entry->type.empty()) return E_ASSET_NOT_REGISTERED;
                 if(entry->database && entry->database->is_read_only()) return E_NOT_SUPPORTED;
                 auto current_database = find_database(old_path);
                 if(current_database && current_database->is_read_only()) return E_NOT_SUPPORTED;
@@ -1047,7 +1053,7 @@ namespace Luna
         {
             MutexGuard metadata_guard(g_metadata_mutex);
             if(!asset) return E_BAD_ARGUMENTS;
-            if(new_path.empty()) return E_EMPTY_ASSET_PATH;
+            if(!new_path.valid()) return E_EMPTY_ASSET_PATH;
             auto source_entry = (AssetEntry*)asset.handle;
             asset_t copied;
             lutry
@@ -1055,7 +1061,7 @@ namespace Luna
                 luexp(validate_database_path(new_path, false));
                 luexp(begin_asset_maintenance(source_entry));
                 AssetMaintenanceGuard source_reservation{source_entry};
-                if(source_entry->path.empty() || source_entry->type.empty()) return E_ASSET_NOT_REGISTERED;
+                if(!source_entry->path.valid() || source_entry->type.empty()) return E_ASSET_NOT_REGISTERED;
                 if(guid == source_entry->guid) return E_ALREADY_EXISTS;
                 {
                     MutexGuard guard(g_assets_mutex);
@@ -1089,7 +1095,7 @@ namespace Luna
                 MutexGuard guard(g_assets_mutex);
                 LockGuard target_guard(target->lock);
                 luassert_always(succeeded(reconcile_asset_meta_file(target, metadata, true, true)));
-                if(!target->path.empty()) g_asset_path_mapping.erase(target->path);
+                if(target->path.valid()) g_asset_path_mapping.erase(target->path);
                 target->path = new_path;
                 target->metadata_path = new_path;
                 target->database = find_database(new_path);
@@ -1344,7 +1350,7 @@ namespace Luna
             if(failed(context_result)) return context_result.errcode();
             AssetDataUnitOperationContext context = move(context_result.get());
             if(context.skipped) return ok;
-            if(!default_data && context.path.empty())
+            if(!default_data && !context.path.valid())
             {
                 finish_asset_data_unit_operation(context);
                 return Asset::E_EMPTY_ASSET_PATH;
@@ -1404,7 +1410,7 @@ namespace Luna
                 AssetDataUnitOperation::saving, false, true);
             if(failed(context_result)) return context_result.errcode();
             AssetDataUnitOperationContext context = move(context_result.get());
-            if(context.path.empty())
+            if(!context.path.valid())
             {
                 finish_asset_data_unit_operation(context);
                 return Asset::E_EMPTY_ASSET_PATH;

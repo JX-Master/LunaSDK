@@ -32,7 +32,7 @@ namespace Luna::GameGUIEditor::Internal
         if(!selected_exists)
         {
             selected_directory = working_directories.empty() ? 0 : working_directories[0]["working_directory_id"].unum();
-            selected_folder.clear();
+            selected_folder.reset();
         }
         return true;
     }
@@ -40,7 +40,7 @@ namespace Luna::GameGUIEditor::Internal
     bool EditorApp::open_working_directory(const Path& path)
     {
         Path native = path;
-        if(native.empty())
+        if(!native.valid())
         {
             auto selected = Window::open_dir_dialog("Open Working Directory", directory_native_path(selected_directory));
             if(!selected.valid())
@@ -66,7 +66,7 @@ namespace Luna::GameGUIEditor::Internal
             return false;
         }
         selected_directory = result["working_directory_id"].unum();
-        selected_folder.clear();
+        selected_folder.reset();
         return refresh_working_directories();
     }
 

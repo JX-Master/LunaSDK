@@ -23,7 +23,7 @@ namespace Luna::VFS
 
     //! An independently usable filesystem instance that can be mounted into VFS.
     //! @details Paths are relative to the addressed instance's root; copy/move
-    //! destinations use the destination root. An empty Path names a root.
+    //! destinations use the destination root. `Path(".")` names a root.
     //! Absolute paths, named roots and unresolved parent components are
     //! invalid. Implementations own their storage, synchronization and handle lifetimes.
     //! VFS retains mounted instances and may mount one instance at multiple paths.
@@ -38,10 +38,10 @@ namespace Luna::VFS
         //! @return Returns a retained file handle. Failure must not create a file.
         virtual R<Ref<IFile>> open_file(const Path& path, FileOpenFlag flags, FileCreationMode creation) = 0;
         //! Gets the attributes of a file or directory relative to the root.
-        //! @param[in] path The relative path, or an empty Path for the root.
+        //! @param[in] path The relative path, or `Path(".")` for the root.
         virtual R<FileAttribute> get_file_attribute(const Path& path) = 0;
         //! Enumerates the immediate children of a directory.
-        //! @param[in] path The relative directory path, or an empty Path for the root.
+        //! @param[in] path The relative directory path, or `Path(".")` for the root.
         virtual R<Ref<IFileIterator>> open_dir(const Path& path) = 0;
         //! Copies a file without replacing an existing destination.
         //! @param[in] from_path The source file path relative to the root.
@@ -66,7 +66,7 @@ namespace Luna::VFS
         //! @param[in] path The relative directory path.
         virtual RV create_dir(const Path& path) { return E_NOT_SUPPORTED; }
         //! Translates a relative path to a native storage path if the instance supports it.
-        //! @param[in] path The relative path, or an empty Path for the root.
+        //! @param[in] path The relative path, or `Path(".")` for the root.
         //! @return Returns E_NOT_SUPPORTED for entries without independent native paths.
         virtual R<Name> get_native_path(const Path& path) { return E_NOT_SUPPORTED; }
         //! Publishes deferred changes without closing this instance or changing mounts.

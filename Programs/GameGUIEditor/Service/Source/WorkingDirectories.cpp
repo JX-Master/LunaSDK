@@ -70,7 +70,7 @@ namespace Luna::GameGUIEditor
 
     R<Path> DirectoryFileSystem::check(const Path& path, bool directory)
     {
-        if(test_flags(path.flags(), PathFlag::absolute) || !path.root().empty()) return E_BAD_ARGUMENTS;
+        if(path.flags() != PathFlag::relative || !path.root().empty()) return E_BAD_ARGUMENTS;
         for(const Name& part : path) if(part == Name("..")) return E_BAD_ARGUMENTS;
         Path native = native_root;
         native.append(path);
@@ -248,13 +248,13 @@ namespace Luna::GameGUIEditor
         {
             lulet(records, directory.database->get_records());
             Vector<Path> folders;
-            luexp(scan_folders(directory, Path(), folders));
+            luexp(scan_folders(directory, Path("."), folders));
             // Preserve metadata-only folder paths even when payload directories are absent.
             for(const auto& record : records)
             {
                 Path parent = record.path;
                 parent.pop_back();
-                while(!parent.empty())
+                while(parent.size() > 0)
                 {
                     bool found = false;
                     for(const Path& folder : folders) if(folder == parent) { found = true; break; }
@@ -301,7 +301,7 @@ namespace Luna::GameGUIEditor
             lulet(directory, owner(path, allow_closing));
             Path relative;
             relative.assign_relative(directory->vfs_root, path);
-            if(relative.empty()) luthrow(E_BAD_ARGUMENTS);
+            if(!relative.valid() || relative.size() == 0) luthrow(E_BAD_ARGUMENTS);
             luexp(directory->file_system->check(relative));
         }
         lucatchret;
@@ -392,7 +392,7 @@ namespace Luna::GameGUIEditor
         if(!found) directory.records.push_back(metadata);
         Path parent = metadata.path;
         parent.pop_back();
-        while(!parent.empty())
+        while(parent.size() > 0)
         {
             bool exists = false;
             for(const Path& folder : directory.folders) if(folder == parent) { exists = true; break; }

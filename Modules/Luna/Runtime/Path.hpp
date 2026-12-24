@@ -36,8 +36,12 @@ namespace Luna
     //! Additional flags used by @ref Path.
     enum class PathFlag : u32
     {
+        //! The path is unset (invalid/empty).
         none = 0x00,
-        absolute = 0x01,    // The path is absolute, if this is not set, then the path is relative.
+        //! The path is an absolute path. Mutually exclusive with @ref PathFlag::relative.
+        absolute = 0x01,
+        //! The path is a relative path. Mutually exclusive with @ref PathFlag::absolute.
+        relative = 0x02,
     };
 
     //! Describes components of @ref Path.
@@ -59,13 +63,13 @@ namespace Luna
 
         inline void get_path_root_name_length(const c8* path, usize slen, usize& len)
         {
-            if (is_separator(path[0]) && slen >= 2)
+            if (slen >= 2 && is_separator(path[0]))
             {
                 if (is_separator(path[1]))
                 {
                     // Remote Computer.
                     usize i = 2;
-                    while (path[i] && !is_separator(path[i]))
+                    while (i < slen && path[i] && !is_separator(path[i]))
                     {
                         ++i;
                     }
@@ -79,7 +83,7 @@ namespace Luna
                     return;
                 }
             }
-            if (path[1] == ':' && isalpha(path[0]) && slen >= 2)
+            if (slen >= 2 && path[1] == ':' && isalpha((unsigned char)path[0]))
             {
                 // Windows disk.
                 len = 2;
@@ -134,12 +138,11 @@ namespace Luna
     //! 2. The directory nodes that composes the path. For example, "C:\Games\MyGame\" has root name "C:" and two directory nodes 
     //! "Games" and "MyGame". In file object, every directory node as well as the root name is stored independently as one Name  
     //! object, and they are grouped into one array to form the path sequence.
-    //! 3. The path flags, see `EPathFlag` for details. Basically, path object uses flags to determine if one path is absolute 
-    //! (if begins with one separator), and if one path represents a directory (if it ends with one separator). This flags are properly
-    //! set when the path string gets parsed, but it may not be correct. For example, if you parse one path string that represents 
-    //! a directory but does not ends with a separator, the `EPathFlag::directory` will not be set for that path. The path object will
-    //! not use runtime system calls like `file_attribute` to determine if one path is valid or represents a directory, it is the user's
-    //! responsibility to check it before using it.
+    //! 3. The path flags, see @ref PathFlag for details. A path with `PathFlag::none` is unset (invalid/empty);
+    //! `PathFlag::absolute` marks an absolute path (beginning with a separator), and `PathFlag::relative` marks a
+    //! relative path (mutually exclusive with `PathFlag::absolute`). When neither flag is set (`valid() == false`),
+    //! the node list must be empty. The path object will not perform filesystem calls to determine whether a path
+    //! exists or refers to a directory.
     class Path
     {
         Vector<Name> m_nodes;
@@ -298,6 +301,10 @@ namespace Luna
         String encode(PathSeparator separator = PathSeparator::slash, bool has_root = true) const
         {
             String buf;
+            if (!valid())
+            {
+                return buf;
+            }
             if (m_root && has_root)
             {
                 buf.append(m_root.c_str());
@@ -307,8 +314,8 @@ namespace Luna
             {
                 buf.push_back(PathImpl::get_preferred_separator(separator));
             }
-            // Append '.' if not root and is empty.
-            else if (m_nodes.empty())
+            // Append '.' if relative and has no nodes.
+            else if (test_flags(flags(), PathFlag::relative) && m_nodes.empty())
             {
                 buf.push_back('.');
             }
@@ -377,7 +384,7 @@ namespace Luna
         //! @param[in] count The number of characters to parse.
         void assign(const c8* s, usize count)
         {
-            if (!s)
+            if (!s || !count)
             {
                 reset();
                 return;
@@ -396,16 +403,16 @@ namespace Luna
                 m_root = nullptr;
             }
             cur += rl;
-            // Check absolute path.
+            // Check absolute or relative path.
             m_flags = PathFlag::none;
-            if (PathImpl::is_separator(s[cur]))
+            if (cur < count && PathImpl::is_separator(s[cur]))
             {
                 m_flags |= PathFlag::absolute;
                 cur += 1;
             }
             else
             {
-                m_flags &= ~(PathFlag::absolute);
+                m_flags |= PathFlag::relative;
             }
             // Parse nodes.
             while (cur < count)
@@ -436,8 +443,9 @@ namespace Luna
         //! directory, no matter if it is marked as directory.
         void assign_relative(const Path& base, const Path& target)
         {
+            luassert_msg(base.valid() && target.valid(), "Both base and target path must be valid.");
             luassert_msg(base.root() == target.root(), "The root name for base and target path must be equal.");
-            luassert_msg((base.flags() & PathFlag::absolute) == (target.flags() & PathFlag::absolute), "The base and target path must all be absolute or relative");
+            luassert_msg((base.flags() & (PathFlag::absolute | PathFlag::relative)) == (target.flags() & (PathFlag::absolute | PathFlag::relative)), "The base and target path must all be absolute or relative");
             clear();
             // Finds the common prefix.
             usize diff_begin;
@@ -449,7 +457,7 @@ namespace Luna
                     break;
                 }
             }
-            m_flags = PathFlag::none;
+            m_flags = PathFlag::relative;
             m_root = base.root();
             auto dd = Name("..");
             for (usize i = diff_begin; i < base.size(); ++i)
@@ -743,16 +751,16 @@ namespace Luna
         {
             return m_nodes.size();
         }
-        //! Checks whether this path is empty, that is, the size of this path is `0`.
-        //! @return Returns `true` if this path is empty, returns `false` otherwise.
-        bool empty() const
+        //! Checks whether this path is valid (set), that is, either @ref PathFlag::absolute or @ref PathFlag::relative is set.
+        //! @return Returns `true` if this path is valid, returns `false` otherwise.
+        bool valid() const
         {
-            return m_nodes.empty();
+            return test_flags(m_flags, PathFlag::absolute) || test_flags(m_flags, PathFlag::relative);
         }
         //! Gets the first name node in the path.
         //! @return Returns one reference to the first name node in the path.
         //! @par Valid Usage
-        //! * `empty()` must be `false` when calling this function.
+        //! * `size()` must be greater than `0` when calling this function.
         reference front()
         {
             return m_nodes.front();
@@ -760,7 +768,7 @@ namespace Luna
         //! Gets the first name node in the path.
         //! @return Returns one constant reference to the first name node in the path.
         //! @par Valid Usage
-        //! * `empty()` must be `false` when calling this function.
+        //! * `size()` must be greater than `0` when calling this function.
         const_reference front() const
         {
             return m_nodes.front();
@@ -768,7 +776,7 @@ namespace Luna
         //! Gets the last name node in the path.
         //! @return Returns one reference to the last name node in the path.
         //! @par Valid Usage
-        //! * `empty()` must be `false` when calling this function.
+        //! * `size()` must be greater than `0` when calling this function.
         reference back()
         {
             return m_nodes.back();
@@ -776,7 +784,7 @@ namespace Luna
         //! Gets the last name node in the path.
         //! @return Returns one constant reference to the last name node in the path.
         //! @par Valid Usage
-        //! * `empty()` must be `false` when calling this function.
+        //! * `size()` must be greater than `0` when calling this function.
         const_reference back() const
         {
             return m_nodes.back();
@@ -785,17 +793,19 @@ namespace Luna
         //! @param[in] path_node The name node to insert. The name node will be copy-inserted to the path.
         void push_back(const Name& path_node)
         {
+            if (!valid()) m_flags |= PathFlag::relative;
             m_nodes.push_back(path_node);
         }
         //! Inserts one name node at the back of the path.
         //! @param[in] path_node The name node to insert. The name node will be move-inserted to the path.
         void push_back(Name&& path_node)
         {
+            if (!valid()) m_flags |= PathFlag::relative;
             m_nodes.push_back(move(path_node));
         }
         //! Removes the last name node of the path.
         //! @par Valid Usage
-        //! * `empty()` must be `false` when calling this function.
+        //! * `size()` must be greater than `0` when calling this function.
         void pop_back()
         {
             m_nodes.pop_back();
@@ -805,6 +815,7 @@ namespace Luna
         //! @param[in] appended_path The path to append.
         void append(const Path& appended_path)
         {
+            if (!appended_path.m_nodes.empty() && !valid()) m_flags |= PathFlag::relative;
             for (auto& i : appended_path.m_nodes)
             {
                 m_nodes.push_back(i);
@@ -817,6 +828,7 @@ namespace Luna
         //! Nodes in range [`appended_path.begin() + pos`, `appended_path.end()`) will be appended.
         void append(const Path& appended_path, usize pos)
         {
+            if (pos < appended_path.m_nodes.size() && !valid()) m_flags |= PathFlag::relative;
             for (auto iter = appended_path.m_nodes.begin() + pos; iter != appended_path.m_nodes.end(); ++iter)
             {
                 m_nodes.push_back(*iter);
@@ -830,6 +842,7 @@ namespace Luna
         //! Nodes in range [`appended_path.begin() + pos`, `appended_path.begin() + pos + count`) will be appended.
         void append(const Path& appended_path, usize pos, usize count)
         {
+            if (count > 0 && !valid()) m_flags |= PathFlag::relative;
             for (usize i = 0; i < count; ++i)
             {
                 m_nodes.push_back(appended_path.m_nodes[pos + i]);
@@ -873,7 +886,8 @@ namespace Luna
         //! @return Returns the hash code of this path.
         usize hash_code() const
         {
-            usize h = test_flags(m_flags, PathFlag::absolute) ? 0x3745 : 0; // Random initial seed to deferent "/A/B" from "A/B".
+            u32 flags_val = (u32)m_flags;
+            usize h = memhash<usize>(&flags_val, sizeof(u32), 0); // Differentiate unset, relative, and absolute paths.
             u64 id = 0;
             if (m_root)
             {

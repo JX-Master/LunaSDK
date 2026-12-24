@@ -79,8 +79,8 @@ namespace
             last_save_unit.reset();
             last_set_unit.reset();
             last_referred_assets_unit.reset();
-            last_load_path.clear();
-            last_save_path.clear();
+            last_load_path.reset();
+            last_save_path.reset();
             last_saved_data.reset();
             last_set_data.reset();
             data_before_set.reset();

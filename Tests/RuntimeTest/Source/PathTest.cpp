@@ -9,6 +9,7 @@
 */
 #include "TestCommon.hpp"
 #include <Luna/Runtime/Path.hpp>
+#include <Luna/Runtime/Serialization.hpp>
 
 namespace Luna
 {
@@ -50,9 +51,13 @@ namespace Luna
             lutest(p3[1] == Name("Sample File.txt"));
 
             // attributes.
+            lutest(p1.valid());
+            lutest(p3.valid());
+            lutest(p4.valid());
             lutest(test_flags(p1.flags(), PathFlag::absolute));
             lutest(test_flags(p3.flags(), PathFlag::absolute));
             lutest(!test_flags(p4.flags(), PathFlag::absolute));
+            lutest(test_flags(p4.flags(), PathFlag::relative));
 
             lutest(p1.root() == Name("C:"));
             lutest(!p3.root());
@@ -121,6 +126,132 @@ namespace Luna
             lutest(!strcmp(rs1.c_str(), "C:.."));
             lutest(!strcmp(rs2.c_str(), "C:Sample File.txt"));
             lutest(!strcmp(rs3.c_str(), "C:Same Dir2"));
+        }
+
+        {
+            // Unset path vs current directory path.
+            Path unset_default;
+            Path unset_empty("");
+            Path unset_null((const c8*)nullptr);
+            Path unset_zero_len("abc", 0);
+            lutest(!unset_default.valid());
+            lutest(!unset_empty.valid());
+            lutest(!unset_null.valid());
+            lutest(!unset_zero_len.valid());
+            lutest(unset_default.flags() == PathFlag::none);
+            lutest(unset_default.size() == 0);
+            lutest(!strcmp(unset_default.encode().c_str(), ""));
+            lutest(unset_default == unset_empty);
+            lutest(unset_default == unset_null);
+            lutest(unset_default == unset_zero_len);
+
+            Path dot(".");
+            Path dot_slash("./");
+            Path collapsed("a/..");
+            lutest(dot.valid());
+            lutest(dot_slash.valid());
+            lutest(collapsed.valid());
+            lutest(dot.flags() == PathFlag::relative);
+            lutest(dot.size() == 0);
+            lutest(!strcmp(dot.encode().c_str(), "."));
+            lutest(dot != unset_default);
+            lutest(dot == dot_slash);
+            lutest(dot == collapsed);
+
+            // Root paths.
+            Path root_unix("/");
+            Path root_win("C:/");
+            Path root_win_rel("C:");
+            Path root_win_dot("C:.");
+            lutest(root_unix.valid() && root_unix.flags() == PathFlag::absolute && root_unix.size() == 0 && !strcmp(root_unix.encode().c_str(), "/"));
+            lutest(root_win.valid() && root_win.flags() == PathFlag::absolute && root_win.size() == 0 && !strcmp(root_win.encode().c_str(), "C:/"));
+            lutest(root_win_rel.valid() && root_win_rel.flags() == PathFlag::relative && root_win_rel.size() == 0 && !strcmp(root_win_rel.encode().c_str(), "C:."));
+            lutest(root_win_dot.valid() && root_win_dot.flags() == PathFlag::relative && root_win_dot.size() == 0 && !strcmp(root_win_dot.encode().c_str(), "C:."));
+
+            // clear() vs reset().
+            Path abs_path("C:/a/b");
+            abs_path.clear();
+            lutest(abs_path.valid());
+            lutest(abs_path.root() == Name("C:"));
+            lutest(abs_path.flags() == PathFlag::absolute);
+            lutest(abs_path.size() == 0);
+            lutest(!strcmp(abs_path.encode().c_str(), "C:/"));
+            abs_path.reset();
+            lutest(!abs_path.valid());
+            lutest(abs_path.root().empty());
+            lutest(abs_path.flags() == PathFlag::none);
+            lutest(abs_path.size() == 0);
+            lutest(!strcmp(abs_path.encode().c_str(), ""));
+
+            Path rel_path("a/b");
+            rel_path.clear();
+            lutest(rel_path.valid());
+            lutest(rel_path.flags() == PathFlag::relative);
+            lutest(rel_path.size() == 0);
+            lutest(!strcmp(rel_path.encode().c_str(), "."));
+            rel_path.reset();
+            lutest(!rel_path.valid());
+            lutest(rel_path.flags() == PathFlag::none);
+            lutest(!strcmp(rel_path.encode().c_str(), ""));
+
+            // Invariant promotion on push_back and append.
+            Path promoted_push;
+            promoted_push.push_back(Name("a"));
+            lutest(promoted_push.valid());
+            lutest(promoted_push == Path("a"));
+
+            Path promoted_append;
+            promoted_append.append(Path("a/b"));
+            lutest(promoted_append.valid());
+            lutest(promoted_append == Path("a/b"));
+
+            Path unpromoted_append;
+            unpromoted_append.append(Path("."));
+            lutest(!unpromoted_append.valid());
+            lutest(unpromoted_append.flags() == PathFlag::none);
+
+            // pop_back preserves absolute/relative flag.
+            Path pop_rel("a");
+            pop_rel.pop_back();
+            lutest(pop_rel == Path("."));
+            Path pop_abs("/a");
+            pop_abs.pop_back();
+            lutest(pop_abs == Path("/"));
+
+            // assign_relative of identical paths yields relative empty-node path.
+            Path same_win("C:/dir");
+            Path self_rel;
+            self_rel.assign_relative(same_win, same_win);
+            lutest(self_rel.valid());
+            lutest(self_rel.flags() == PathFlag::relative);
+            lutest(self_rel.size() == 0);
+            lutest(!strcmp(self_rel.encode().c_str(), "C:."));
+
+            Path same_plain("dir");
+            self_rel.assign_relative(same_plain, same_plain);
+            lutest(self_rel.valid());
+            lutest(self_rel.flags() == PathFlag::relative);
+            lutest(self_rel.size() == 0);
+            lutest(!strcmp(self_rel.encode().c_str(), "."));
+
+            // Distinct hashes for unset, relative dot, and absolute root.
+            lutest(unset_default.hash_code() != dot.hash_code());
+            lutest(dot.hash_code() != root_unix.hash_code());
+            lutest(unset_default.hash_code() != root_unix.hash_code());
+
+            // Serialization round-trip.
+            Path round_trip_cases[] = { Path(), Path("."), Path("a/b"), Path("/") };
+            const char* expected_strings[] = { "", ".", "a/b", "/" };
+            for (usize i = 0; i < 4; ++i)
+            {
+                auto serialized = serialize(round_trip_cases[i]);
+                lutest(succeeded(serialized));
+                lutest(!strcmp(serialized.get().c_str(), expected_strings[i]));
+                Path deserialized;
+                lutest(succeeded(deserialize(deserialized, serialized.get())));
+                lutest(deserialized == round_trip_cases[i]);
+                lutest(deserialized.valid() == round_trip_cases[i].valid());
+            }
         }
     }
 }

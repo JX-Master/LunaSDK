@@ -6,7 +6,7 @@ A **filesystem instance** owns the state for one storage root. Its public interf
 
 A **mount** maps one VFS root path to an existing instance. Multiple mount paths may reference the same instance. Mounting does not create, configure or flush storage. Unmounting removes a reference after a successful flush; it does not destroy a caller-owned instance.
 
-An **instance-relative path** addresses a file or directory beneath that object's root. An empty `Path` addresses the root. A **VFS path** is resolved against the mounted namespace and then translated to an instance-relative path.
+An **instance-relative path** addresses a file or directory beneath that object's root. `Path(".")` addresses the root. A **VFS path** is resolved against the mounted namespace and then translated to an instance-relative path.
 
 ## Programming guide
 

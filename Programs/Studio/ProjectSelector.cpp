@@ -93,7 +93,7 @@ namespace Luna
     void write_recents(Vector<RecentFileRecord>& recents, const Path& opened)
     {
         auto iter = recents.begin();
-        if (!opened.empty())
+        if (opened.valid())
         {
             bool insert = true;
             while (iter != recents.end())
@@ -444,7 +444,7 @@ namespace Luna
             f32 recent_scroll = 0.0f;
             ProjectSelectorDrawStorage draw_data;
 
-            while (path.empty())
+            while (!path.valid())
             {
                 lupanic_if_failed(Window::process_events(0));
 
@@ -578,7 +578,7 @@ namespace Luna
             {
                 luexp(window->end_text_input());
             }
-            if (path.empty())
+            if (!path.valid())
             {
                 return E_FAILURE;
             }

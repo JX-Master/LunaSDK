@@ -110,7 +110,7 @@ namespace Luna
                 {
                     [open_panel setAllowsMultipleSelection: NO];
                 }
-                if(!initial_dir.empty())
+                if(initial_dir.valid())
                 {
                     auto encoded_path = initial_dir.encode();
                     NSString* path = [NSString stringWithUTF8String: encoded_path.c_str()];
@@ -158,7 +158,7 @@ namespace Luna
             {
                 NSSavePanel* save_panel = [NSSavePanel savePanel];
                 [save_panel setCanCreateDirectories: YES];
-                if(!initial_file_path.empty())
+                if(initial_file_path.valid() && initial_file_path.size() > 0)
                 {
                     Path path = initial_file_path;
                     Name filename = path.back();
@@ -208,7 +208,7 @@ namespace Luna
                 [open_panel setCanChooseFiles: NO];
                 [open_panel setCanChooseDirectories: YES];
                 [open_panel setAllowsMultipleSelection: NO];
-                if(!initial_dir.empty())
+                if(initial_dir.valid())
                 {
                     auto encoded_path = initial_dir.encode();
                     NSString* path = [NSString stringWithUTF8String: encoded_path.c_str()];

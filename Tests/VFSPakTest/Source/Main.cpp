@@ -140,7 +140,8 @@ static void native_mount_test(const c8* directory)
     auto original = read_native(path.c_str());
     {
         auto native = must(VFS::new_native_file_system(directory));
-        luassert_always(test_flags(must(native->get_file_attribute(Path())).attributes, FileAttributeFlag::directory));
+        luassert_always(test_flags(must(native->get_file_attribute(Path("."))).attributes, FileAttributeFlag::directory));
+        expect_error(native->get_file_attribute(Path()), E_BAD_ARGUMENTS);
         expect_error(native->get_file_attribute("/native.pak"), E_BAD_ARGUMENTS);
         expect_error(native->get_file_attribute("../escape"), E_BAD_ARGUMENTS);
         auto direct = must(native->open_file("native.pak", FileOpenFlag::read, FileCreationMode::open_existing));
@@ -435,7 +436,8 @@ static void direct_pak_test()
     auto storage = make_storage();
     auto instance = must(VFS::new_pak_file_system(storage, Pak::OpenMode::read_write));
     auto original = storage->published->bytes;
-    luassert_always(test_flags(must(instance->get_file_attribute(Path())).attributes, FileAttributeFlag::directory));
+    luassert_always(test_flags(must(instance->get_file_attribute(Path("."))).attributes, FileAttributeFlag::directory));
+    expect_error(instance->get_file_attribute(Path()), E_BAD_ARGUMENTS);
     expect_error(instance->get_file_attribute("/data/seed"), E_BAD_ARGUMENTS);
     expect_error(instance->get_file_attribute("../escape"), E_BAD_ARGUMENTS);
     expect_error(instance->get_file_attribute("Root:data/seed"), E_BAD_ARGUMENTS);

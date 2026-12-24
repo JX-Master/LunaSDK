@@ -224,7 +224,15 @@ We suggest using the following rules to manage the version number:
 
 `Path` is one kind of string that describes the location of one node in a hierarchical-based node tree, given that each node in the tree can be identified by a name string. One common use of `Path` is to represent the location of one file or directory in the file system.
 
-`Path` is represented by a root name (like `C:`), plus a `Vector` of `Name` that stores nodes of the path. One path can be absolute or relative, which is identified by `PathFlag::absolute`. One relative path can be calculated by two paths, it can also be appended to another path to create a new path. Path can be created form one string, it can also be encoded to one string using the user-specified path separator.
+`Path` is represented by a root name (like `C:`), a `Vector` of `Name` that stores normalized nodes of the path, and `PathFlag` flags:
+
+- `PathFlag::none`: represents an unset (invalid/empty) path. Its `valid()` method returns `false` and `encode()` returns `""`.
+- `PathFlag::absolute`: represents an absolute path (for example, `"/a/b"` or `"C:/a/b"`).
+- `PathFlag::relative`: represents a relative path (for example, `"a/b"` or `"."`).
+
+`Path::valid()` returns `true` when either `PathFlag::absolute` or `PathFlag::relative` is set. An unset `Path()` encodes to `""`, whereas `Path(".")` is a valid relative path with zero nodes that encodes to `"."`. Use `clear()` to remove only the path nodes while preserving the root name and flags; use `reset()` to clear nodes, root name, and flags to return the path to the unset state.
+
+One relative path can be calculated by two paths, and it can also be appended to another path to create a new path. `Path` can be created from one string, and it can also be encoded to one string using the user-specified path separator.
 
 
 

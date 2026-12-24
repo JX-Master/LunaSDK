@@ -450,7 +450,7 @@ namespace Luna
             m_path.assign(m_histroy_paths[m_current_location_in_histroy_path]);
         }
 
-        bool pop_disabled = m_path.empty();
+        bool pop_disabled = m_path.size() == 0;
         EditorGUI::ButtonDesc pop_desc;
         pop_desc.enabled = !pop_disabled;
         GUI::ElementHandle pop_button = EditorGUI::text_button(context, context->make_id("up"), "^",

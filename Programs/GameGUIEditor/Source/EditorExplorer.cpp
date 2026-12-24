@@ -95,17 +95,17 @@ namespace Luna::GameGUIEditor::Internal
         {
             u64 id = directory["working_directory_id"].unum();
             Path path(directory["native_path"].c_str());
-            String label = path.empty() ? directory["native_path"].c_str() : path.back().c_str();
+            String label = path.size() == 0 ? directory["native_path"].c_str() : path.back().c_str();
             if(label.empty()) label = directory["native_path"].c_str();
             if(directory["closing"].boolean()) label.append(" (closing)");
             auto flags = EditorGUI::TreeNodeFlag::open_on_arrow;
-            if(selected_directory == id && selected_folder.empty()) flags |= EditorGUI::TreeNodeFlag::selected;
+            if(selected_directory == id && selected_folder.size() == 0) flags |= EditorGUI::TreeNodeFlag::selected;
             GUI::ElementHandle element;
             bool expanded = EditorGUI::tree_node(gui, GUI::make_scoped_id(gui->make_id("explorer.root"), id),
                 label.c_str(), flags, 0, fill_width(28.0f), EditorGUI::DisclosureDesc(), &element);
             handles.explorer.push_back({id, Path(), Guid(), element});
             EditorGUI::set_item_tooltip(gui, GUI::make_scoped_id(element.id, "tooltip"), element, directory["native_path"].c_str());
-            if(expanded) build_explorer_folder(directory, Path(), 1, handles);
+            if(expanded) build_explorer_folder(directory, Path("."), 1, handles);
         }
         EditorGUI::end_scroll_view(gui);
         GUI::id_t popup_id = gui->make_id("explorer.context");
@@ -161,7 +161,7 @@ namespace Luna::GameGUIEditor::Internal
                 open_document_asset(params);
                 return true;
             }
-            if(hit.asset == Guid() && hit.path.empty())
+            if(hit.asset == Guid() && !hit.path.valid())
             {
                 for(const auto& routed : gui->get_routed_input_events(hit.element.id))
                 {
@@ -207,7 +207,7 @@ namespace Luna::GameGUIEditor::Internal
                 if(!decode_guid_string(asset["asset_guid"], guid)) continue;
                 Path root(directory["native_path"].c_str());
                 String label;
-                strprintf(label, "%s / %s", root.empty() ? "/" : root.back().c_str(), asset["path"].c_str());
+                strprintf(label, "%s / %s", root.size() == 0 ? "/" : root.back().c_str(), asset["path"].c_str());
                 GUI::ElementHandle item = EditorGUI::text_button(gui, guid_gui_id(popup_id, guid), label.c_str(), fill_width(28.0f));
                 handles.asset_choices.push_back({directory["working_directory_id"].unum(), Path(asset["path"].c_str()), guid, item});
             }

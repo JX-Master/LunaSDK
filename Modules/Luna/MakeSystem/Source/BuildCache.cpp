@@ -19,7 +19,7 @@ namespace Luna
     {
         static RV ensure_dir(const Path& dir)
         {
-            if(dir.empty())
+            if(!dir.valid() || dir.size() == 0)
             {
                 return ok;
             }

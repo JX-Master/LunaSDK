@@ -80,11 +80,11 @@ RV Luna::WriteFileCommand::execute(Luna::LogHandler&)
         {
             luexp(write_text_file(output, content));
         }
-        if(!side_output.empty())
+        if(side_output.valid())
         {
             luexp(write_text_file(side_output, side_content));
         }
-        if(!depfile.empty())
+        if(depfile.valid())
         {
             luexp(write_text_file(depfile, depfile_content));
         }

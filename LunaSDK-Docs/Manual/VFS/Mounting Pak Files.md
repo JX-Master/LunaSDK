@@ -46,7 +46,7 @@ auto routed = Luna::VFS::open_file("/Game/config/settings.json",
     Luna::FileOpenFlag::read, Luna::FileCreationMode::open_existing);
 ```
 
-The empty `Path` names the instance root. Absolute paths, named roots and remaining parent components are rejected by instance methods. Runtime `Path` normalization occurs before routing and validation. VFS paths select the longest matching mount prefix in the same root and absolute/relative namespace.
+`Path(".")` names the instance root. Absolute paths, named roots and remaining parent components are rejected by instance methods. Runtime `Path` normalization occurs before routing and validation. VFS paths select the longest matching mount prefix in the same root and absolute/relative namespace.
 
 Read/write flags, creation modes, attributes and directory operations follow Pak semantics. Read-only instances reject mutations. Timestamps are zero. Package entries have no independent native path, so `get_native_path` returns `E_NOT_SUPPORTED`.
 

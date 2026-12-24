@@ -298,11 +298,11 @@ namespace Luna
             {
                 auto _ = Window::message_box(explain(r.errcode()), "Failed to import obj file", {"OK"},
                     Window::MessageBoxIcon::error);
-                m_source_file_path.clear();
+                m_source_file_path.reset();
             }
         }
 
-        if(m_source_file_path.empty())
+        if(!m_source_file_path.valid())
         {
             EditorGUI::text(context, context->make_id("empty"), "No obj file selected.", fixed_height(26.0f));
         }

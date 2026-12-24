@@ -14,7 +14,7 @@ namespace Luna::VFS
 {
     RV validate_path(const Path& path)
     {
-        if((u32)path.flags() & ~(u32)PathFlag::absolute) return E_BAD_ARGUMENTS;
+        if(path.flags() != PathFlag::absolute && path.flags() != PathFlag::relative) return E_BAD_ARGUMENTS;
         for(const auto& node : path)
         {
             if(node.empty() || strlen(node.c_str()) != node.size() || !strcmp(node.c_str(), ".") ||
@@ -25,7 +25,7 @@ namespace Luna::VFS
 
     RV validate_relative_path(const Path& path)
     {
-        if(!path.root().empty() || path.flags() != PathFlag::none) return E_BAD_ARGUMENTS;
+        if(!path.root().empty() || path.flags() != PathFlag::relative) return E_BAD_ARGUMENTS;
         return validate_path(path);
     }
 

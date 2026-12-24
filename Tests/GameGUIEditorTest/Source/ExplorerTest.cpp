@@ -105,7 +105,7 @@ void explorer_test()
         RectF rect = item_screen_rect(app.gui, hit.element);
         Float2U position(rect.offset_x + rect.width * 0.6f, rect.offset_y + rect.height * 0.5f);
         if(hit.asset == menu_guid) menu_position = position;
-        if(hit.asset == Guid() && hit.path.empty()) root_position = position;
+        if(hit.asset == Guid() && !hit.path.valid()) root_position = position;
         luassert_always(hit.path != Path("NotGameGUI"));
     }
     auto event = [](GUI::InputEventType type, const Float2U& at, GUI::PointerButton button = GUI::PointerButton::left)

@@ -484,8 +484,8 @@ namespace
         lutest(data_dir != cache_dir);
 
 #if defined(LUNA_PLATFORM_DESKTOP)
-        lutest(!data_dir.empty() && data_dir.back() == Name(app_id.c_str()));
-        lutest(!cache_dir.empty() && cache_dir.back() == Name(app_id.c_str()));
+        lutest(data_dir.size() > 0 && data_dir.back() == Name(app_id.c_str()));
+        lutest(cache_dir.size() > 0 && cache_dir.back() == Name(app_id.c_str()));
 #endif
 
 #if defined(LUNA_PLATFORM_WINDOWS)

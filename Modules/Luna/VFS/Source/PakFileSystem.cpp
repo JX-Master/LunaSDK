@@ -16,7 +16,7 @@ namespace Luna::VFS
 {
     static String pak_path(const Path& path)
     {
-        return path.empty() ? String() : path.encode();
+        return path.size() == 0 ? String() : path.encode();
     }
 
     LUNA_VFS_API R<Ref<IFileSystem>> new_pak_file_system(IPakStorage* storage, Pak::OpenMode mode, const Pak::Options& options)

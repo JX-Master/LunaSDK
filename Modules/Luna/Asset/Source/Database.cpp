@@ -25,9 +25,9 @@ namespace Luna::Asset
     }
     RV validate_database_path(const Path& path, bool relative, bool allow_empty)
     {
-        if(!allow_empty && path.empty()) return E_BAD_ARGUMENTS;
-        if(relative && (!path.root().empty() || path.flags() != PathFlag::none)) return E_BAD_ARGUMENTS;
-        if((u32)path.flags() & ~(u32)PathFlag::absolute) return E_BAD_ARGUMENTS;
+        if(path.flags() != PathFlag::absolute && path.flags() != PathFlag::relative) return E_BAD_ARGUMENTS;
+        if(relative && (!path.root().empty() || path.flags() != PathFlag::relative)) return E_BAD_ARGUMENTS;
+        if(!allow_empty && path.size() == 0) return E_BAD_ARGUMENTS;
         for(const auto& node : path)
         {
             const c8* s = node.c_str();
@@ -202,7 +202,7 @@ namespace Luna::Asset
     }
     static bool reserved_metadata_path(const Path& path)
     {
-        return !path.empty() && (path.extension() == "meta" || !strncmp(path.back().c_str(), ".luna-asset-", 12));
+        return path.size() > 0 && (path.extension() == "meta" || !strncmp(path.back().c_str(), ".luna-asset-", 12));
     }
     bool SidecarDatabase::is_metadata_file(const Path& path) { return reserved_metadata_path(path); }
     R<AssetMetadata> SidecarDatabase::read_record(const Path& path)
@@ -246,7 +246,7 @@ namespace Luna::Asset
         Vector<AssetMetadata> records;
         lutry
         {
-            luexp(scan_sidecars(m_root, Path(), records));
+            luexp(scan_sidecars(m_root, Path("."), records));
             luexp(validate_records({records.data(), records.size()}));
         }
         lucatchret;
@@ -261,12 +261,12 @@ namespace Luna::Asset
         lutry
         {
             luexp(validate_metadata(record));
-            luexp(validate_database_path(previous_path, true, true));
+            if(previous_path.valid()) luexp(validate_database_path(previous_path, true, false));
             if(is_metadata_file(record.path)) return E_BAD_ARGUMENTS;
             auto existing = read_record(record.path);
             if(succeeded(existing) && existing.get().guid != record.guid) return E_ALREADY_EXISTS;
             if(failed(existing) && unwrap_errcode(existing.errcode()) != E_META_FILE_NOT_FOUND) return existing.errcode();
-            const bool relocating = !previous_path.empty() && previous_path != record.path;
+            const bool relocating = previous_path.valid() && previous_path != record.path;
             if(relocating)
             {
                 auto old = read_record(previous_path);
@@ -398,13 +398,16 @@ namespace Luna::Asset
         if(is_read_only()) return E_NOT_SUPPORTED;
         auto valid = validate_metadata(record);
         if(failed(valid)) return valid;
-        valid = validate_database_path(previous_path, true, true);
-        if(failed(valid)) return valid;
+        if(previous_path.valid())
+        {
+            valid = validate_database_path(previous_path, true, false);
+            if(failed(valid)) return valid;
+        }
         if(is_metadata_file(record.path)) return E_BAD_ARGUMENTS;
         auto destination = m_paths.find(record.path);
         if(destination != m_paths.end() && m_records[destination->second].guid != record.guid) return E_ALREADY_EXISTS;
         auto previous = m_paths.find(previous_path);
-        if(!previous_path.empty() && previous != m_paths.end() && m_records[previous->second].guid != record.guid) return E_ALREADY_EXISTS;
+        if(previous_path.valid() && previous != m_paths.end() && m_records[previous->second].guid != record.guid) return E_ALREADY_EXISTS;
         auto existing = m_guids.find(record.guid);
         usize index;
         if(existing == m_guids.end())

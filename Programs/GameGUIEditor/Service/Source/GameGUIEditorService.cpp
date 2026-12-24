@@ -799,7 +799,8 @@ namespace Luna
                     directory_id = working_directories.directories[0]->id;
                 auto directory = working_directories.get(directory_id);
                 if(!directory.valid()) return directory.errcode();
-                Path folder(params["relative_directory"].c_str());
+                const c8* relative_directory = params["relative_directory"].c_str();
+                Path folder = (relative_directory && relative_directory[0]) ? Path(relative_directory) : Path(".");
                 auto checked_folder = directory.get()->file_system->open_dir(folder);
                 if(!checked_folder.valid()) return checked_folder.errcode();
                 AuthoringNodeRecord root;

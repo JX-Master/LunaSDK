@@ -267,7 +267,7 @@ namespace Luna
         {
             lutry
             {
-                if(build_dir.empty())
+                if(!build_dir.valid())
                 {
                     const c8* buf = get_current_dir();
                     m_build_dir = buf;
@@ -303,7 +303,7 @@ namespace Luna
                 }
                 for(MakeNode* node : ordered)
                 {
-                    if(node->path.empty())
+                    if(!node->path.valid() || node->path.size() == 0)
                     {
                         return set_error(E_BAD_ARGUMENTS, "Make node path cannot be empty.");
                     }
