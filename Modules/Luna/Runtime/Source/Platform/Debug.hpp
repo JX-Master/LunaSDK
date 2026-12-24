@@ -33,5 +33,8 @@ namespace Luna
         //! Frees symbols returned by @ref stack_backtrace_symbols.
         //! @param[in] symbols The symbol array returned by @ref stack_backtrace_symbols.
         void free_backtrace_symbols(const c8** symbols);
+
+        //! Checks whether a debugger is currently attached to this process.
+        bool is_debugger_present();
     }
 }

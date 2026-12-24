@@ -45,5 +45,9 @@ namespace Luna
     //! @param[in] symbols The symbol array returned by @ref stack_backtrace_symbols.
     LUNA_RUNTIME_API void free_backtrace_symbols(const c8** symbols);
 
+    //! Checks whether a debugger is currently attached to this process.
+    //! @return Returns `true` if a debugger is attached, `false` otherwise.
+    LUNA_RUNTIME_API bool is_debugger_present();
+
     //! @}
 }

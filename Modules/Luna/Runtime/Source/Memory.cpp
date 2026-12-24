@@ -51,7 +51,8 @@ namespace Luna
     {
         if(!ptr) return;
 #ifdef LUNA_MEMORY_PROFILER_ENABLED
-        memory_profiler_deallocate(ptr);
+        usize allocated = Platform::memsize(ptr, alignment);
+        memory_profiler_deallocate(ptr, allocated);
 #endif
         Platform::memfree(ptr, alignment);
     }

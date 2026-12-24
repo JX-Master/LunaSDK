@@ -247,11 +247,42 @@ namespace Luna
         lutest(transferred_bytes == 0);
     }
 
+    static void test_tty_queries_on_pipe()
+    {
+#ifdef LUNA_PLATFORM_WINDOWS
+        HANDLE read_pipe_handle = nullptr;
+        HANDLE write_pipe_handle = nullptr;
+        lutest(CreatePipe(&read_pipe_handle, &write_pipe_handle, nullptr, 0));
+        HANDLE old_stdout = GetStdHandle(STD_OUTPUT_HANDLE);
+        lutest(SetStdHandle(STD_OUTPUT_HANDLE, write_pipe_handle));
+        lutest(!is_standard_stream_tty(StandardStream::output));
+        lutest(!enable_standard_stream_virtual_terminal(StandardStream::output));
+        lutest(!enable_standard_stream_virtual_terminal(StandardStream::input));
+        lutest(SetStdHandle(STD_OUTPUT_HANDLE, old_stdout));
+        CloseHandle(read_pipe_handle);
+        CloseHandle(write_pipe_handle);
+#else
+        int pipe_handles[2];
+        lutest(::pipe(pipe_handles) == 0);
+        int old_stdout = ::dup(STDOUT_FILENO);
+        lutest(old_stdout >= 0);
+        lutest(::dup2(pipe_handles[1], STDOUT_FILENO) == STDOUT_FILENO);
+        lutest(!is_standard_stream_tty(StandardStream::output));
+        lutest(!enable_standard_stream_virtual_terminal(StandardStream::output));
+        lutest(!enable_standard_stream_virtual_terminal(StandardStream::input));
+        lutest(::dup2(old_stdout, STDOUT_FILENO) == STDOUT_FILENO);
+        ::close(old_stdout);
+        ::close(pipe_handles[0]);
+        ::close(pipe_handles[1]);
+#endif
+    }
+
     void std_io_test()
     {
         test_zero_size_standard_io();
         test_standard_input();
         test_standard_output_and_error();
         test_broken_output_pipe();
+        test_tty_queries_on_pipe();
     }
 }

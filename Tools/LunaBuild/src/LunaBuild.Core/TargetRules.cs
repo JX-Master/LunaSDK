@@ -22,6 +22,7 @@ public abstract class TargetRules
     private readonly List<EmbeddedHeaderRule> _embeddedHeaders = new();
     private readonly List<ShaderRule> _shaders = new();
     private readonly HashSet<BuildPlatform> _supportedPlatforms = new();
+    private readonly List<string> _tags = new();
     private BuildWorkspace? _currentWorkspace;
     private BuildOptions? _currentOptions;
     private string? _msvcRuntimeLibrary;
@@ -90,6 +91,18 @@ public abstract class TargetRules
         foreach(var platform in platforms)
         {
             _supportedPlatforms.Add(platform);
+        }
+    }
+
+    protected void Tags(params string[] tags)
+    {
+        foreach(var tag in tags)
+        {
+            if(string.IsNullOrWhiteSpace(tag))
+            {
+                throw new ArgumentException($"Target `{Name}` declares an empty tag.", nameof(tags));
+            }
+            _tags.Add(tag.Trim());
         }
     }
 
@@ -340,6 +353,10 @@ public abstract class TargetRules
                     .ToArray(),
                 Kind: Kind,
                 Category: Category,
+                Tags: _tags
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Order(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
                 MsvcRuntimeLibrary: _msvcRuntimeLibrary,
                 EnableMsvcUtf8: _enableMsvcUtf8,
                 EnableRtti: _enableRtti,
@@ -395,6 +412,7 @@ public abstract class TargetRules
             EmbeddedHeaders: _embeddedHeaders.Count,
             Shaders: _shaders.Count,
             SupportedPlatforms: _supportedPlatforms.ToArray(),
+            Tags: _tags.Count,
             Category: Category,
             MsvcRuntimeLibrary: _msvcRuntimeLibrary,
             EnableMsvcUtf8: _enableMsvcUtf8,
@@ -432,6 +450,7 @@ public abstract class TargetRules
         {
             _supportedPlatforms.Add(platform);
         }
+        Truncate(_tags, state.Tags);
         Category = state.Category;
         _msvcRuntimeLibrary = state.MsvcRuntimeLibrary;
         _enableMsvcUtf8 = state.EnableMsvcUtf8;
@@ -478,6 +497,7 @@ public abstract class TargetRules
         int EmbeddedHeaders,
         int Shaders,
         BuildPlatform[] SupportedPlatforms,
+        int Tags,
         BuildTargetCategory Category,
         string? MsvcRuntimeLibrary,
         bool EnableMsvcUtf8,

@@ -18,6 +18,8 @@
 
 #include <libgen.h>
 #include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 #include <fcntl.h>
 #if defined(LUNA_PLATFORM_LINUX)
@@ -740,6 +742,58 @@ namespace Luna
         void release_process_path(const c8* path)
         {
             memfree((void*)path);
+        }
+        const c8* get_temp_dir()
+        {
+            const char* env_tmp = ::getenv("TMPDIR");
+            const char* candidate = (env_tmp && env_tmp[0]) ? env_tmp :
+#ifdef P_tmpdir
+                ((P_tmpdir[0]) ? P_tmpdir : "/tmp");
+#else
+                "/tmp";
+#endif
+            if(candidate[0] == '/')
+            {
+                usize len = strlen(candidate) + 1;
+                c8* ret = (c8*)memalloc(sizeof(c8) * len);
+                memcpy(ret, candidate, len);
+                return ret;
+            }
+            const c8* cwd = get_current_dir();
+            if(!cwd || !cwd[0])
+            {
+                if(cwd) release_current_dir(cwd);
+                lupanic_msg("get_current_dir failed");
+            }
+            usize cwd_len = strlen(cwd);
+            bool need_slash = cwd[cwd_len - 1] != '/';
+            usize cand_len = strlen(candidate);
+            usize total_len = cwd_len + (need_slash ? 1 : 0) + cand_len + 1;
+            c8* ret = (c8*)memalloc(sizeof(c8) * total_len);
+            memcpy(ret, cwd, cwd_len);
+            usize pos = cwd_len;
+            if(need_slash)
+            {
+                ret[pos++] = '/';
+            }
+            memcpy(ret + pos, candidate, cand_len + 1);
+            release_current_dir(cwd);
+            return ret;
+        }
+        void release_temp_dir(const c8* path)
+        {
+            memfree((void*)path);
+        }
+        Result is_symbolic_link(const c8* path, bool& out_is_symlink)
+        {
+            out_is_symlink = false;
+            struct stat st;
+            if(::lstat(path, &st) != 0)
+            {
+                return encode_errno(errno);
+            }
+            out_is_symlink = S_ISLNK(st.st_mode);
+            return Result::success;
         }
     }
 }

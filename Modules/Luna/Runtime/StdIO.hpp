@@ -63,6 +63,30 @@ namespace Luna
     //! synchronize replacement of the process standard error handle against calls to this function.
     LUNA_RUNTIME_API RV write_standard_error(const void* buffer, usize size, usize* write_bytes = nullptr);
 
+    //! Identifies one of the process standard streams.
+    enum class StandardStream : u8
+    {
+        //! Standard input.
+        input = 0,
+        //! Standard output.
+        output = 1,
+        //! Standard error.
+        error = 2,
+    };
+
+    //! Checks whether the specified standard stream is connected to an interactive terminal (TTY).
+    //! @param[in] stream The standard stream to inspect.
+    //! @return Returns `true` if the stream refers to an interactive terminal, `false` otherwise.
+    //! @remark This query does not modify console or terminal state.
+    LUNA_RUNTIME_API bool is_standard_stream_tty(StandardStream stream);
+
+    //! Enables virtual terminal (ANSI escape sequence) processing on an interactive output standard stream.
+    //! @details This operation is opt-in and never modifies console state unless explicitly called.
+    //! Calling this with @ref StandardStream::input or when the stream is not a TTY does nothing and returns `false`.
+    //! @param[in] stream The standard stream to configure.
+    //! @return Returns `true` if virtual terminal processing is enabled for the stream, `false` otherwise.
+    LUNA_RUNTIME_API bool enable_standard_stream_virtual_terminal(StandardStream stream);
+
     //! @}
 
     //! @}

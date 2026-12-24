@@ -58,10 +58,10 @@ namespace Luna
                 break;
             }
             out_handle = ::CreateFileW(pathbuffer, dw_access, FILE_SHARE_READ, nullptr, dw_creation, FILE_ATTRIBUTE_NORMAL, nullptr);
+            DWORD dw = out_handle == INVALID_HANDLE_VALUE ? ::GetLastError() : ERROR_SUCCESS;
             memfree(pathbuffer);
             if (out_handle == INVALID_HANDLE_VALUE)
             {
-                DWORD dw = ::GetLastError();
                 return translate_last_error(dw);
             }
             return Result::success;
@@ -516,10 +516,10 @@ namespace Luna
             wchar_t* pathbuffer = utf8_to_wchar_buffered(path);
             WIN32_FILE_ATTRIBUTE_DATA d;
             BOOL r = ::GetFileAttributesExW(pathbuffer, GetFileExInfoStandard, &d);
+            DWORD err = r ? ERROR_SUCCESS : ::GetLastError();
             memfree(pathbuffer);
             if (!r)
             {
-                DWORD err = ::GetLastError();
                 return translate_last_error(err);
             }
             out_attribute.attributes = FileAttributeFlag::none;
@@ -547,11 +547,11 @@ namespace Luna
             wchar_t* from_buffer = utf8_to_wchar_buffered(from_path);
             wchar_t* to_buffer = utf8_to_wchar_buffered(to_path);
             BOOL r = CopyFileW(from_buffer, to_buffer, TRUE);
+            DWORD err = r ? ERROR_SUCCESS : ::GetLastError();
             memfree(from_buffer);
             memfree(to_buffer);
             if(!r)
             {
-                DWORD err = ::GetLastError();
                 return translate_last_error(err);
             }
             return Result::success;
@@ -574,10 +574,10 @@ namespace Luna
         {
             wchar_t* pathbuffer = utf8_to_wchar_buffered(path);
             BOOL r = DeleteFileW(pathbuffer);
+            DWORD err = r ? ERROR_SUCCESS : ::GetLastError();
             memfree(pathbuffer);
             if(!r)
             {
-                DWORD err = ::GetLastError();
                 return translate_last_error(err);
             }
             return Result::success;
@@ -586,10 +586,10 @@ namespace Luna
         {
             wchar_t* pathbuffer = utf8_to_wchar_buffered(path);
             BOOL r = RemoveDirectoryW(pathbuffer);
+            DWORD err = r ? ERROR_SUCCESS : ::GetLastError();
             memfree(pathbuffer);
             if(!r)
             {
-                DWORD err = ::GetLastError();
                 return translate_last_error(err);
             }
             return Result::success;
@@ -634,10 +634,10 @@ namespace Luna
             out_dir_iter.m_allocated = true;
             out_dir_iter.m_file_name[0] = 0;
             out_dir_iter.m_h = ::FindFirstFileW(pathbuffer, &(out_dir_iter.m_data));
+            DWORD err = out_dir_iter.m_h == INVALID_HANDLE_VALUE ? ::GetLastError() : ERROR_SUCCESS;
             memfree(pathbuffer);
             if (out_dir_iter.m_h == INVALID_HANDLE_VALUE)
             {
-                DWORD err = ::GetLastError();
                 if (err == ERROR_FILE_NOT_FOUND)
                 {
                     return Result::not_found;
@@ -714,10 +714,10 @@ namespace Luna
         {
             wchar_t* pathbuffer = utf8_to_wchar_buffered(path);
             BOOL r = ::CreateDirectoryW(pathbuffer, 0);
+            DWORD err = r ? ERROR_SUCCESS : ::GetLastError();
             memfree(pathbuffer);
             if (!r)
             {
-                DWORD err = ::GetLastError();
                 if (err == ERROR_ALREADY_EXISTS)
                 {
                     return Result::already_exists;
@@ -734,10 +734,10 @@ namespace Luna
         {
             wchar_t* pathbuffer = utf8_to_wchar_buffered(path);
             BOOL r = ::RemoveDirectoryW(pathbuffer);
+            DWORD err = r ? ERROR_SUCCESS : ::GetLastError();
             memfree(pathbuffer);
             if (!r)
             {
-                DWORD err = ::GetLastError();
                 return translate_last_error(err);
             }
             return Result::success;
@@ -761,10 +761,10 @@ namespace Luna
         {
             wchar_t* dpath = utf8_to_wchar_buffered(path);
             BOOL r = ::SetCurrentDirectoryW(dpath);
+            DWORD err = r ? ERROR_SUCCESS : ::GetLastError();
             memfree(dpath);
             if(!r)
             {
-                DWORD err = ::GetLastError();
                 return translate_last_error(err);
             }
             return Result::success;
@@ -793,6 +793,71 @@ namespace Luna
         void release_process_path(const c8* path)
         {
             memfree((c8*)path);
+        }
+        const c8* get_temp_dir()
+        {
+            DWORD buf_size = MAX_PATH + 1;
+            wchar_t* raw = (wchar_t*)memalloc(sizeof(wchar_t) * buf_size);
+            DWORD written = 0;
+            for(;;)
+            {
+                written = ::GetTempPathW(buf_size, raw);
+                if(written == 0)
+                {
+                    memfree(raw);
+                    lupanic_msg("GetTempPathW failed");
+                }
+                if(written >= buf_size)
+                {
+                    buf_size = written + 1;
+                    raw = (wchar_t*)memrealloc(raw, sizeof(wchar_t) * buf_size);
+                    continue;
+                }
+                break;
+            }
+            DWORD full_buf_size = MAX_PATH + 1;
+            wchar_t* full = (wchar_t*)memalloc(sizeof(wchar_t) * full_buf_size);
+            for(;;)
+            {
+                DWORD full_written = ::GetFullPathNameW(raw, full_buf_size, full, nullptr);
+                if(full_written == 0)
+                {
+                    memfree(full);
+                    memfree(raw);
+                    lupanic_msg("GetFullPathNameW failed");
+                }
+                if(full_written >= full_buf_size)
+                {
+                    full_buf_size = full_written + 1;
+                    full = (wchar_t*)memrealloc(full, sizeof(wchar_t) * full_buf_size);
+                    continue;
+                }
+                break;
+            }
+            memfree(raw);
+            usize len = utf16_to_utf8_len((char16_t*)full) + 1;
+            c8* ret = (c8*)memalloc(sizeof(c8) * len);
+            utf16_to_utf8(ret, len, (char16_t*)full);
+            memfree(full);
+            return ret;
+        }
+        void release_temp_dir(const c8* path)
+        {
+            memfree((void*)path);
+        }
+        Result is_symbolic_link(const c8* path, bool& out_is_symlink)
+        {
+            out_is_symlink = false;
+            wchar_t* pathbuffer = utf8_to_wchar_buffered(path);
+            DWORD attrs = ::GetFileAttributesW(pathbuffer);
+            DWORD err = attrs == INVALID_FILE_ATTRIBUTES ? ::GetLastError() : ERROR_SUCCESS;
+            memfree(pathbuffer);
+            if(attrs == INVALID_FILE_ATTRIBUTES)
+            {
+                return translate_last_error(err);
+            }
+            out_is_symlink = (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+            return Result::success;
         }
     }
 }

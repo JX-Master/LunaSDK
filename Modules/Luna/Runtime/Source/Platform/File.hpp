@@ -259,5 +259,17 @@ namespace Luna
 
         //! Releases the path string returned by @ref get_process_path.
         void release_process_path(const c8* path);
+
+        //! Gets the system temporary directory as a normalized absolute path.
+        //! @details This function is query-only and does not create the returned directory.
+        //! @return Returns the temporary directory path string.
+        //! The returned string shall be freed by calling @ref release_temp_dir.
+        const c8* get_temp_dir();
+
+        //! Releases the path string returned by @ref get_temp_dir.
+        void release_temp_dir(const c8* path);
+
+        //! Checks whether `path` identifies a symbolic link or Windows reparse point without following it.
+        Result is_symbolic_link(const c8* path, bool& out_is_symlink);
     }
 }

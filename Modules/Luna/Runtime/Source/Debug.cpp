@@ -26,4 +26,8 @@ namespace Luna
     {
         Platform::free_backtrace_symbols(symbols);
     }
+    LUNA_RUNTIME_API bool is_debugger_present()
+    {
+        return Platform::is_debugger_present();
+    }
 }

@@ -90,5 +90,29 @@ namespace Luna
         {
             return write_standard_stream(STDERR_FILENO, buffer, size, write_bytes);
         }
+
+        static int standard_stream_fd(StandardStream stream)
+        {
+            switch (stream)
+            {
+            case StandardStream::input: return STDIN_FILENO;
+            case StandardStream::output: return STDOUT_FILENO;
+            case StandardStream::error: return STDERR_FILENO;
+            default: return -1;
+            }
+        }
+
+        bool is_standard_stream_tty(StandardStream stream)
+        {
+            int fd = standard_stream_fd(stream);
+            return fd >= 0 && ::isatty(fd) != 0;
+        }
+
+        bool enable_standard_stream_virtual_terminal(StandardStream stream)
+        {
+            if (stream == StandardStream::input) return false;
+            int fd = standard_stream_fd(stream);
+            return fd >= 0 && ::isatty(fd) != 0;
+        }
     }
 }

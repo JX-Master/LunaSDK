@@ -10,6 +10,7 @@
 #include <Luna/Runtime/PlatformDefines.hpp>
 #define LUNA_RUNTIME_API LUNA_EXPORT
 #include "FileImpl.hpp"
+#include "../Path.hpp"
 
 namespace Luna
 {
@@ -109,5 +110,96 @@ namespace Luna
     LUNA_RUNTIME_API void release_process_path(const c8* path)
     {
         Platform::release_process_path(path);
+    }
+    LUNA_RUNTIME_API const c8* get_temp_dir()
+    {
+        return Platform::get_temp_dir();
+    }
+    LUNA_RUNTIME_API void release_temp_dir(const c8* path)
+    {
+        Platform::release_temp_dir(path);
+    }
+    LUNA_RUNTIME_API RV create_dir_recursive(const c8* path)
+    {
+        if(!path || !path[0]) return E_BAD_ARGUMENTS;
+        auto existing = get_file_attribute(path);
+        if(succeeded(existing))
+        {
+            return test_flags(existing.get().attributes, FileAttributeFlag::directory) ? ok : E_NOT_DIRECTORY;
+        }
+        Path parsed(path);
+        if(!parsed.valid() || parsed.size() == 0) return E_BAD_ARGUMENTS;
+        Path current;
+        current.flags() = parsed.flags();
+        current.root() = parsed.root();
+        lutry
+        {
+            for(const Name& node : parsed)
+            {
+                current.push_back(node);
+                String encoded = current.encode(PathSeparator::system_preferred);
+                RV r = create_dir(encoded.c_str());
+                if(failed(r))
+                {
+                    if(unwrap_errcode(r.errcode()) == E_ALREADY_EXISTS)
+                    {
+                        lulet(attr, get_file_attribute(encoded.c_str()));
+                        if(!test_flags(attr.attributes, FileAttributeFlag::directory))
+                        {
+                            return E_NOT_DIRECTORY;
+                        }
+                    }
+                    else
+                    {
+                        return r;
+                    }
+                }
+            }
+        }
+        lucatchret;
+        return ok;
+    }
+    LUNA_RUNTIME_API RV delete_file_recursive(const c8* path)
+    {
+        if(!path || !path[0]) return E_BAD_ARGUMENTS;
+        bool is_link = false;
+        auto link_res = Platform::is_symbolic_link(path, is_link);
+        if(link_res != Platform::Result::success) return encode_platform_result(link_res);
+        if(is_link)
+        {
+            return delete_file(path);
+        }
+        lutry
+        {
+            lulet(attr, get_file_attribute(path));
+            if(!test_flags(attr.attributes, FileAttributeFlag::directory))
+            {
+                return delete_file(path);
+            }
+            Vector<String> children;
+            {
+                lulet(iter, open_dir(path));
+                while(iter->is_valid())
+                {
+                    const c8* name = iter->get_filename();
+                    if(name && strcmp(name, ".") != 0 && strcmp(name, "..") != 0)
+                    {
+                        children.emplace_back(name);
+                    }
+                    iter->move_next();
+                }
+            }
+            Path base(path);
+            for(const String& child : children)
+            {
+                Path child_path = base;
+                child_path.push_back(child);
+                String encoded = child_path.encode(PathSeparator::system_preferred);
+                luexp(delete_file_recursive(encoded.c_str()));
+            }
+            luexp(delete_file(path));
+        }
+        lucatchret;
+        return ok;
     }
 }

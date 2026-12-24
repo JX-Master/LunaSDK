@@ -51,7 +51,7 @@ namespace Luna
 
     struct FileLog
     {
-        bool enabled;
+        bool enabled = false;
         LogVerbosity verbosity = LogVerbosity::verbose;
         Name filename;
         String log_buffer;
@@ -99,6 +99,7 @@ namespace Luna
 
     void log_init()
     {
+        g_platform_log = PlatformLog();
         g_log_mutex = new_mutex();
         register_log_handler(platform_log);
         g_filelog = memnew<FileLog>();
@@ -109,6 +110,8 @@ namespace Luna
     {
         flush_log_file();
         memdelete(g_filelog);
+        g_filelog = nullptr;
+        g_platform_log = PlatformLog();
         g_log_callbacks.clear();
         g_log_mutex = nullptr;
     }

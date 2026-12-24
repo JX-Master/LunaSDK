@@ -237,5 +237,28 @@ namespace Luna
     //! Releases the path string returned by @ref get_process_path.
     LUNA_RUNTIME_API void release_process_path(const c8* path);
 
+    //! Gets the system temporary directory as a normalized absolute path.
+    //! @details This function is query-only and does not create the returned directory.
+    //! @return Returns the temporary directory path string.
+    //! The returned string shall be freed by calling @ref release_temp_dir.
+    LUNA_RUNTIME_API const c8* get_temp_dir();
+    //! Releases the path string returned by @ref get_temp_dir.
+    LUNA_RUNTIME_API void release_temp_dir(const c8* path);
+
+    //! Creates a directory and any missing parent directories.
+    //! @details If `path` already exists and is a directory, this function succeeds with @ref ok.
+    //! If `path` or any intermediate path component exists and is not a directory, this function fails with
+    //! @ref E_NOT_DIRECTORY.
+    //! @param[in] path The directory path to create.
+    //! @return Returns @ref ok on success, or a failure result code on error.
+    LUNA_RUNTIME_API RV create_dir_recursive(const c8* path);
+
+    //! Deletes a file, symbolic link, or directory tree recursively.
+    //! @details Symbolic links and Windows reparse points (such as directory junctions) are removed without
+    //! traversing into their targets.
+    //! @param[in] path The file or directory path to delete.
+    //! @return Returns @ref ok on success, @ref E_NOT_FOUND if `path` does not exist, or another failure code on error.
+    LUNA_RUNTIME_API RV delete_file_recursive(const c8* path);
+
     //! @}s
 }

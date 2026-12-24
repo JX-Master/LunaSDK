@@ -71,5 +71,41 @@ namespace Luna
         {
             return write_standard_stream(STD_ERROR_HANDLE, buffer, size, write_bytes);
         }
+
+        static DWORD standard_stream_id(StandardStream stream)
+        {
+            switch (stream)
+            {
+            case StandardStream::input: return STD_INPUT_HANDLE;
+            case StandardStream::output: return STD_OUTPUT_HANDLE;
+            case StandardStream::error: return STD_ERROR_HANDLE;
+            default: return 0;
+            }
+        }
+
+        bool is_standard_stream_tty(StandardStream stream)
+        {
+            DWORD id = standard_stream_id(stream);
+            if (!id) return false;
+            HANDLE handle = get_standard_handle(id);
+            DWORD mode = 0;
+            return handle && ::GetConsoleMode(handle, &mode) != FALSE;
+        }
+
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
+#endif
+
+        bool enable_standard_stream_virtual_terminal(StandardStream stream)
+        {
+            if (stream == StandardStream::input) return false;
+            DWORD id = standard_stream_id(stream);
+            if (!id) return false;
+            HANDLE handle = get_standard_handle(id);
+            DWORD mode = 0;
+            if (!handle || !::GetConsoleMode(handle, &mode)) return false;
+            if (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) return true;
+            return ::SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != FALSE;
+        }
     }
 }

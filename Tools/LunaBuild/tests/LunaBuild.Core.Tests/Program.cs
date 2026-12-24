@@ -44,6 +44,8 @@ internal static class Program
             ("file snapshots refresh between build invocations", FileSnapshotBuildLifetime),
             ("execution observes files created after dependency analysis", FileSnapshotGeneratedOutputs),
             ("deleted implicit dependencies invalidate cached actions", DeletedImplicitDependency),
+            ("examples category is excluded by default and filterable", ExamplesCategoryExcludedByDefaultAndFilterable),
+            ("target tags normalize and reset across evaluations", TargetTagsNormalizeAndResetAcrossEvaluations),
         };
 
         foreach(var test in tests)
@@ -1411,6 +1413,78 @@ internal static class Program
             catch(UnauthorizedAccessException)
             {
                 // Best-effort cleanup of temporary test fixtures.
+            }
+        }
+    }
+
+    private static void ExamplesCategoryExcludedByDefaultAndFilterable()
+    {
+        using var scope = new TestScope();
+        var root = scope.Project("ExamplesCategory");
+        Write(root, "engine.cpp", "int engine() { return 0; }\n");
+        Write(root, "demo.cpp", "int main() { return 0; }\n");
+        var workspace = new BuildWorkspace(root);
+        var options = BuildOptions.HostDefault() with { Mode = BuildMode.Debug, Platform = BuildPlatform.Windows, Architecture = "x64" };
+        var engine = new CategorizedTargetRules("EngineLib", "engine.cpp", BuildTargetCategory.Engine).ToDefinition(workspace, options);
+        var example = new CategorizedTargetRules("DemoApp", "demo.cpp", BuildTargetCategory.Examples).ToDefinition(workspace, options);
+        var targets = new[] { engine, example };
+
+        var defaultGraph = new CppTargetGraphGenerator().GenerateAll(workspace, options, targets);
+        True(defaultGraph.Nodes.Any(node => node.Id == BuildGraphIds.Target("EngineLib")), "engine included by default");
+        True(defaultGraph.Nodes.All(node => node.Id != BuildGraphIds.Target("DemoApp")), "example excluded by default");
+
+        var examplesOnly = new HashSet<BuildTargetCategory> { BuildTargetCategory.Examples };
+        var examplesGraph = new CppTargetGraphGenerator().GenerateAll(workspace, options, targets, examplesOnly);
+        True(examplesGraph.Nodes.Any(node => node.Id == BuildGraphIds.Target("DemoApp")), "example included with category filter");
+        True(examplesGraph.Nodes.All(node => node.Id != BuildGraphIds.Target("EngineLib")), "engine excluded with Examples filter");
+    }
+
+    private static void TargetTagsNormalizeAndResetAcrossEvaluations()
+    {
+        using var scope = new TestScope();
+        var root = scope.Project("TargetTags");
+        Write(root, "test.cpp", "int main() { return 0; }\n");
+        var workspace = new BuildWorkspace(root);
+        var rule = new TaggedTestTargetRules();
+        var debug = rule.ToDefinition(workspace, BuildOptions.HostDefault() with { Mode = BuildMode.Debug, Platform = BuildPlatform.Windows, Architecture = "x64" });
+        var release = rule.ToDefinition(workspace, BuildOptions.HostDefault() with { Mode = BuildMode.Release, Platform = BuildPlatform.Windows, Architecture = "x64" });
+        Equal(string.Join(",", debug.Tags), "debug-only,GPU,window", "debug tags normalized and deduplicated");
+        Equal(string.Join(",", release.Tags), "GPU,window", "configured tags reset between evaluations");
+
+        var inspectGraph = new BuildGraphGenerator().GenerateTargetInspectionGraph(workspace, debug.Options, new[] { debug });
+        var node = inspectGraph.Nodes.Single(n => n.Id == BuildGraphIds.Target(debug.QualifiedName));
+        var command = node.Command ?? string.Empty;
+        True(command.Contains("tag=GPU", StringComparison.Ordinal), "inspect emits GPU tag");
+        True(command.Contains("tag=window", StringComparison.Ordinal), "inspect emits window tag");
+    }
+
+    private sealed class CategorizedTargetRules : TargetRules
+    {
+        public CategorizedTargetRules(string name, string source, BuildTargetCategory category)
+            : base(name, ".", name + ".Target.cs")
+        {
+            Category = category;
+            Kind = category == BuildTargetCategory.Examples ? BuildTargetKind.Executable : BuildTargetKind.StaticLibrary;
+            Sources(source);
+        }
+    }
+
+    private sealed class TaggedTestTargetRules : TargetRules
+    {
+        public TaggedTestTargetRules()
+            : base("TaggedTest", ".", "TaggedTest.Target.cs")
+        {
+            Category = BuildTargetCategory.Tests;
+            Kind = BuildTargetKind.Executable;
+            Sources("test.cpp");
+            Tags("GPU", " window ", "gpu");
+        }
+
+        protected override void Configure(BuildWorkspace workspace, BuildOptions options)
+        {
+            if(options.Mode == BuildMode.Debug)
+            {
+                Tags("debug-only");
             }
         }
     }

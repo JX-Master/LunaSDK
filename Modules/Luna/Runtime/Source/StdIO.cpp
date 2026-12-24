@@ -29,4 +29,14 @@ namespace Luna
     {
         return encode_platform_result(Platform::write_standard_error(buffer, size, write_bytes));
     }
+
+    LUNA_RUNTIME_API bool is_standard_stream_tty(StandardStream stream)
+    {
+        return Platform::is_standard_stream_tty(stream);
+    }
+
+    LUNA_RUNTIME_API bool enable_standard_stream_virtual_terminal(StandardStream stream)
+    {
+        return Platform::enable_standard_stream_virtual_terminal(stream);
+    }
 }

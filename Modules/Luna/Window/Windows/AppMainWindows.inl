@@ -54,6 +54,16 @@ namespace Luna
     }
 }
 
+#ifdef LUNA_WINDOW_CONSOLE_MAIN
+int main()
+{
+    int argc;
+    char** argv = Luna::Window::win32_get_argv(&argc);
+    int r = luna_main(argc, (const char**)argv);
+    HeapFree(GetProcessHeap(), 0, argv);
+    return r;
+}
+#else
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nShowCmd)
 {
     int argc;
@@ -62,3 +72,4 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
     HeapFree(GetProcessHeap(), 0, argv);
     return r;
 }
+#endif

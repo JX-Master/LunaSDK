@@ -81,7 +81,10 @@ public static class LunaBuildCli
             var deps = target.Dependencies.Count == 0
                 ? "-"
                 : string.Join(", ", target.Dependencies);
-            Console.WriteLine($"  {target.QualifiedName} [{target.Category}] -> {deps}");
+            var tags = target.Tags.Count == 0
+                ? string.Empty
+                : $" ({string.Join(", ", target.Tags)})";
+            Console.WriteLine($"  {target.QualifiedName} [{target.Category}]{tags} -> {deps}");
         }
         return 0;
     }
@@ -1833,7 +1836,7 @@ public static class LunaBuildCli
         Console.WriteLine("                       VSCode launch debugger: cppvsdbg, cppdbg, or lldb-dap. Can repeat or use commas.");
         Console.WriteLine("  --target <name>     Select a host target, or use <Project>.<Target> for an imported target.");
         Console.WriteLine("  --all               Select all discovered targets.");
-        Console.WriteLine("  --category <name>   Filter all-target operations by Engine, Tests, or Tools. Can repeat or use commas.");
+        Console.WriteLine("  --category <name>   Filter all-target operations by Engine, Tests, Examples, or Tools. Can repeat or use commas.");
         Console.WriteLine("  --force             Force build actions to run even when up to date.");
         Console.WriteLine("  --full              Clean the whole build/LunaBuild directory.");
         Console.WriteLine("  --mode <name>       Debug, Profile, or Release. Default: Debug.");

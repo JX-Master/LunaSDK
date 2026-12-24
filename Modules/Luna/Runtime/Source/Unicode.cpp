@@ -153,6 +153,7 @@ namespace Luna
     LUNA_RUNTIME_API usize utf16_to_utf8_str(String& dst, const c16* src, usize src_chars)
     {
         usize len = utf16_to_utf8_len(src, src_chars);
+        if(!len) return 0;
         usize pos = dst.size();
         dst.resize(pos + len, 0);
         utf16_to_utf8(dst.data() + pos, len + 1, src, src_chars);
@@ -208,6 +209,7 @@ namespace Luna
     LUNA_RUNTIME_API usize utf8_to_utf16_str(String16& dst, const c8* src, usize src_chars)
     {
         usize len = utf8_to_utf16_len(src, src_chars);
+        if(!len) return 0;
         usize pos = dst.size();
         dst.resize(pos + len, 0);
         utf8_to_utf16(dst.data() + pos, len + 1, src, src_chars);

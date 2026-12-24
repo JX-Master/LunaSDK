@@ -51,8 +51,7 @@ namespace Luna
             case ProfilerEventId::MEMORY_DEALLOCATE:
             {
                 ProfilerEventData::MemoryDeallocate* data = (ProfilerEventData::MemoryDeallocate*)event.data;
-                usize allocated = memsize(data->ptr);
-                g_allocated_memory -= allocated;
+                g_allocated_memory -= data->size;
                 ++g_memory_deallocate_count;
                 break;
             }

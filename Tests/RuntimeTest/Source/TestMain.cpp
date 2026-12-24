@@ -40,12 +40,19 @@ void run()
     std_io_test();
     thread_test();
     fiber_test();
+    diagnostics_test();
+    environment_test();
+    process_test();
     
     unregister_profiler_callback(handle);
 }
 
-int main()
+int main(int argc, const char* argv[])
 {
+    if(argc >= 2 && strcmp(argv[1], "--process-child") == 0)
+    {
+        return run_process_child_mode(argc, argv);
+    }
     lupanic_if_failed(init());
     auto repeated_init_result = init();
     luassert_always(repeated_init_result.errcode() == S_ALREADY_INITIALIZED);
@@ -53,6 +60,10 @@ int main()
     close();
     auto reinit_result = init();
     luassert_always(is_plain_success(reinit_result.errcode()));
+    // Verify log subsystem resets cleanly across close()/init() cycles without crashing.
+    set_log_to_platform_enabled(false);
+    set_log_to_file_enabled(false);
+    log_info("RuntimeTest", "Post-reinit log check.");
     module_test();
     close();
     return 0;

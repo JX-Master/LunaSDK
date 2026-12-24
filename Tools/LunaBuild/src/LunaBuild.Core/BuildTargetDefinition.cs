@@ -23,6 +23,7 @@ public enum BuildTargetCategory
 {
     Engine,
     Tests,
+    Examples,
     Tools,
 }
 
@@ -34,6 +35,7 @@ public static class BuildTargetCategoryPolicy
         {
             BuildTargetCategory.Engine => true,
             BuildTargetCategory.Tests => false,
+            BuildTargetCategory.Examples => false,
             BuildTargetCategory.Tools => false,
             _ => false,
         };
@@ -68,6 +70,7 @@ public sealed record BuildTargetDefinition(
     IReadOnlyList<BuildShaderDefinition> Shaders,
     BuildTargetKind Kind,
     BuildTargetCategory Category,
+    IReadOnlyList<string> Tags,
     string? MsvcRuntimeLibrary,
     bool EnableMsvcUtf8,
     bool EnableRtti,

@@ -422,7 +422,10 @@ namespace Luna
             fill_construct_range(m_allocator_and_buffer.second() + m_size, m_allocator_and_buffer.second() + n, v);
         }
         m_size = n;
-        m_allocator_and_buffer.second()[n] = (value_type)0;
+        if (m_allocator_and_buffer.second())
+        {
+            m_allocator_and_buffer.second()[n] = (value_type)0;
+        }
     }
     template <typename _Char, typename _Alloc>
     inline void BasicString<_Char, _Alloc>::shrink_to_fit()

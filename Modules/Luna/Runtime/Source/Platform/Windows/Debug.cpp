@@ -9,8 +9,10 @@
 */
 #include "../../../Platform/Windows/MiniWin.hpp"
 #include "../Debug.hpp"
+#include "../Memory.hpp"
 #include "../../../SpinLock.hpp"
 #include <DbgHelp.h>
+#include <stdio.h>
 
 #pragma comment(lib, "DbgHelp.lib")
 
@@ -18,16 +20,29 @@ namespace Luna
 {
     namespace Platform
     {
-        HANDLE g_debug_process;
+        HANDLE g_debug_process = NULL;
         SpinLock g_stack_backtrace_lock;
+        static bool g_debug_initialized = false;
         void debug_init()
         {
+            LockGuard guard(g_stack_backtrace_lock);
             g_debug_process = GetCurrentProcess();
             SymInitialize(g_debug_process, NULL, TRUE);
+            g_debug_initialized = true;
         }
         void debug_close()
         {
-            SymCleanup(g_debug_process);
+            LockGuard guard(g_stack_backtrace_lock);
+            if (g_debug_initialized)
+            {
+                SymCleanup(g_debug_process);
+                g_debug_process = NULL;
+                g_debug_initialized = false;
+            }
+        }
+        bool is_debugger_present()
+        {
+            return ::IsDebuggerPresent() != FALSE;
         }
         u32 stack_backtrace(Span<opaque_t> frames)
         {
@@ -36,8 +51,21 @@ namespace Luna
         }
         const c8** stack_backtrace_symbols(Span<const opaque_t> frames)
         {
+            if (frames.empty())
+            {
+                return nullptr;
+            }
             LockGuard guard(g_stack_backtrace_lock);
             usize ret_size = sizeof(const c8*) * frames.size();
+            if (!g_debug_initialized)
+            {
+                c8** ret = (c8**)Platform::memalloc(ret_size);
+                for (usize i = 0; i < frames.size(); ++i)
+                {
+                    ret[i] = nullptr;
+                }
+                return (const c8**)ret;
+            }
             for(usize i = 0; i < frames.size(); ++i)
             {
                 DWORD64 address = (DWORD64)(frames[i]);
@@ -64,7 +92,7 @@ namespace Luna
                     ret_size += (len + 1);
                 }
             }
-            c8** ret = (c8**)memalloc(ret_size);
+            c8** ret = (c8**)Platform::memalloc(ret_size);
             c8* str = (c8*)(ret + frames.size());
             usize str_size = ret_size - sizeof(const c8*) * frames.size();
             for(usize i = 0; i < frames.size(); ++i)
@@ -103,7 +131,7 @@ namespace Luna
         }
         void free_backtrace_symbols(const c8** symbols)
         {
-            memfree(symbols);
+            Platform::memfree((void*)symbols);
         }
     }
 }

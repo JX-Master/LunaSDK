@@ -152,6 +152,12 @@ namespace Luna
     void profiler_close()
     {
         g_profiler_callbacks.clear();
+        ProfilerThreadContext* ctx = (ProfilerThreadContext*)Platform::fls_get(g_profiler_thread_context_tls);
+        if(ctx)
+        {
+            Platform::memdelete(ctx);
+            Platform::fls_set(g_profiler_thread_context_tls, nullptr);
+        }
         Platform::delete_read_write_lock(g_profiler_callbacks_lock);
         Platform::fls_free(g_profiler_thread_context_tls);
     }
@@ -216,13 +222,14 @@ namespace Luna
         data->size = size;
         submit_profiler_event(ProfilerEventId::MEMORY_ALLOCATE);
     }
-    LUNA_RUNTIME_API void memory_profiler_deallocate(void* ptr)
+    LUNA_RUNTIME_API void memory_profiler_deallocate(void* ptr, usize size)
     {
         ProfilerEventData::MemoryDeallocate* data = (ProfilerEventData::MemoryDeallocate*)allocate_profiler_event_data(
             sizeof(ProfilerEventData::MemoryDeallocate),
             alignof(ProfilerEventData::MemoryDeallocate)
         );
         data->ptr = ptr;
+        data->size = size;
         submit_profiler_event(ProfilerEventId::MEMORY_DEALLOCATE);
     }
     LUNA_RUNTIME_API void memory_profiler_set_memory_name(void* ptr, const c8* name, usize str_size)

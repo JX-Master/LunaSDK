@@ -10,6 +10,7 @@
 #include "TestCommon.hpp"
 #include <Luna/Runtime/File.hpp>
 #include <Luna/Runtime/Guid.hpp>
+#include <Luna/Runtime/Path.hpp>
 #include <Luna/Runtime/String.hpp>
 #ifndef LUNA_PLATFORM_WINDOWS
 #include <unistd.h>
@@ -140,9 +141,70 @@ namespace Luna
         lupanic_if_failed(delete_file(root.c_str()));
     }
 
+    static void temp_and_recursive_dir_test()
+    {
+        const c8* temp_dir = get_temp_dir();
+        lutest(temp_dir && temp_dir[0]);
+        Path temp(temp_dir);
+        release_temp_dir(temp_dir);
+        lutest(test_flags(temp.flags(), PathFlag::absolute));
+
+        c8 guid[GUID_STRING_LENGTH + 1] = {};
+        auto id = new_uuid_v4();
+        lupanic_if_failed(id);
+        lupanic_if_failed(encode_guid(id.get(), guid, GUID_STRING_LENGTH));
+
+        Path root = temp;
+        String root_name("LunaRuntimeRecursiveDirTest_");
+        root_name.append(guid);
+        root.push_back(root_name);
+        Path nested = root;
+        nested.push_back("a");
+        nested.push_back("b");
+        nested.push_back("c");
+
+        String root_str = root.encode(PathSeparator::system_preferred);
+        String nested_str = nested.encode(PathSeparator::system_preferred);
+
+        lutest(create_dir_recursive(nullptr).errcode() == E_BAD_ARGUMENTS);
+        lutest(create_dir_recursive("").errcode() == E_BAD_ARGUMENTS);
+        lupanic_if_failed(create_dir_recursive(nested_str.c_str()));
+        // Idempotent on existing directory.
+        lupanic_if_failed(create_dir_recursive(nested_str.c_str()));
+
+        Path file_path = nested;
+        file_path.push_back("leaf.txt");
+        String file_str = file_path.encode(PathSeparator::system_preferred);
+        write_test_file(file_str.c_str(), "hello recursive");
+        expect_file_error(create_dir_recursive(file_str.c_str()), E_NOT_DIRECTORY);
+
+        Path blocked_child = file_path;
+        blocked_child.push_back("child");
+        expect_file_error(create_dir_recursive(blocked_child.encode(PathSeparator::system_preferred).c_str()), E_NOT_DIRECTORY);
+
+        // Recursive delete removes files and nested directories cleanly.
+        lupanic_if_failed(delete_file_recursive(root_str.c_str()));
+        expect_missing_file(root_str.c_str());
+        expect_file_error(delete_file_recursive(root_str.c_str()), E_NOT_FOUND);
+        lutest(delete_file_recursive(nullptr).errcode() == E_BAD_ARGUMENTS);
+        lutest(delete_file_recursive("").errcode() == E_BAD_ARGUMENTS);
+
+        // Recursive delete also works on a single file.
+        lupanic_if_failed(create_dir_recursive(root_str.c_str()));
+        Path single = root;
+        single.push_back("single.txt");
+        String single_str = single.encode(PathSeparator::system_preferred);
+        write_test_file(single_str.c_str(), "x");
+        lupanic_if_failed(delete_file_recursive(single_str.c_str()));
+        expect_missing_file(single_str.c_str());
+        lupanic_if_failed(delete_file_recursive(root_str.c_str()));
+        expect_missing_file(root_str.c_str());
+    }
+
     void file_test()
     {
         file_move_test();
+        temp_and_recursive_dir_test();
         const char s[] = "Sample String";
 
         {

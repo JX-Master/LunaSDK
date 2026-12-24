@@ -67,6 +67,10 @@ public sealed class BuildGraphGenerator
             $"category={target.Category}",
             $"rhi={target.Options.RhiApi}",
         };
+        foreach(var tag in target.Tags.OrderBy(tag => tag, StringComparer.OrdinalIgnoreCase))
+        {
+            lines.Add($"tag={tag}");
+        }
         foreach(var property in target.Options.Properties.Values.OrderBy(property => property.Name, StringComparer.OrdinalIgnoreCase))
         {
             lines.Add($"project_property.{property.Name}={property.Value}");

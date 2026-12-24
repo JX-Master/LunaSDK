@@ -162,24 +162,43 @@ Current common kinds:
 ## Target Category
 
 Targets are grouped into build categories. `Engine` targets are built by
-default. `Tests` and `Tools` targets are built only when explicitly requested by
-category or target name.
+default. `Tests`, `Examples`, and `Tools` targets are built only when explicitly
+requested by category or target name.
 
 ```csharp
 Category = BuildTargetCategory.Tools;
 ```
 
-Use `Tests` for all test targets, including test helper libraries such as
-`RHITestBed`. Do not infer test-ness from `Executable`, because some test
-support targets are libraries.
+Use `Tests` for all automated test targets and test helper libraries. Do not
+infer test-ness from `Executable`, because some test support targets are
+libraries.
 
 ```csharp
 Category = BuildTargetCategory.Tests;
 ```
 
+Use `Examples` for interactive demos and visual samples that are not intended
+for automated test runs.
+
+```csharp
+Category = BuildTargetCategory.Examples;
+```
+
 Use `Tools` for build-time tools such as CPPSL. Tool targets remain visible to
 IDE generators and can still be built with `--target <name>` or
 `--category Tools`, but they are not part of the normal SDK `--all` build.
+
+## Tags
+
+Targets may declare arbitrary case-insensitive tags for classification and
+filtering:
+
+```csharp
+Tags("gpu", "window");
+```
+
+Tags are trimmed, deduplicated, sorted, and emitted in `inspect` output and
+`target.inspect` graph nodes. Empty or whitespace-only tags are rejected.
 
 ## Sources And Headers
 

@@ -40,6 +40,10 @@ namespace Luna
     void thread_test();
     void fiber_test();
     void module_test();
+    void diagnostics_test();
+    void environment_test();
+    void process_test();
+    int run_process_child_mode(int argc, const char* argv[]);
 
     // STL test framework modified from EASTL.
 

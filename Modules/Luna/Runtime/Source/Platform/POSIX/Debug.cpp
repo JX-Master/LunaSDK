@@ -12,8 +12,20 @@
 #include <unwind.h>
 #include <stdlib.h>
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
+#elif defined(LUNA_PLATFORM_APPLE)
+#include <execinfo.h>
+#include <stdlib.h>
+#include <sys/sysctl.h>
+#include <unistd.h>
 #else
 #include <execinfo.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 #endif
 
 namespace Luna
@@ -91,6 +103,47 @@ namespace Luna
         void free_backtrace_symbols(const c8** symbols)
         {
             free(symbols);
+        }
+        bool is_debugger_present()
+        {
+#if defined(LUNA_PLATFORM_APPLE)
+            int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid() };
+            struct kinfo_proc info = {};
+            size_t size = sizeof(info);
+            if (sysctl(mib, 4, &info, &size, nullptr, 0) != 0)
+            {
+                return false;
+            }
+            return (info.kp_proc.p_flag & P_TRACED) != 0;
+#elif defined(LUNA_PLATFORM_LINUX) || defined(LUNA_PLATFORM_ANDROID)
+            int fd = ::open("/proc/self/status", O_RDONLY);
+            if (fd < 0)
+            {
+                return false;
+            }
+            c8 buf[4096];
+            ssize_t read_bytes = ::read(fd, buf, sizeof(buf) - 1);
+            ::close(fd);
+            if (read_bytes <= 0)
+            {
+                return false;
+            }
+            buf[read_bytes] = '\0';
+            constexpr const c8* marker = "TracerPid:";
+            const c8* pos = ::strstr(buf, marker);
+            if (!pos)
+            {
+                return false;
+            }
+            pos += ::strlen(marker);
+            while (*pos == ' ' || *pos == '\t')
+            {
+                ++pos;
+            }
+            return ::atoi(pos) != 0;
+#else
+            return false;
+#endif
         }
     }
 }

@@ -116,6 +116,8 @@ namespace Luna
         {
             //! The memory pointer.
             void* ptr;
+            //! The size of the deallocated memory block in bytes, or `0` if unavailable.
+            usize size;
         };
         //! The set memory name event data.
         struct SetMemoryName
@@ -165,9 +167,10 @@ namespace Luna
 
     //! Emits one @ref PROFILER_EVENT_ID_MEMORY_DEALLOCATE profiler event.
     //! @param[in] ptr The registered memory pointer.
+    //! @param[in] size The size of the deallocated memory block in bytes, or `0` if unavailable.
     //! @remark Memory deallocations through `memfree` call this internally when memory profiling is enabled, thus the user does not
     //! need to call this again.
-    LUNA_RUNTIME_API void memory_profiler_deallocate(void* ptr);
+    LUNA_RUNTIME_API void memory_profiler_deallocate(void* ptr, usize size = 0);
 
     //! Sets a debug name for the memory block, for example, the name of the resource file this memory block is allocated for. 
     //! This function emits one @ref PROFILER_EVENT_ID_SET_MEMORY_NAME profiler event.
