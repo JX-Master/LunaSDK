@@ -27,7 +27,7 @@ namespace Luna
 {
     namespace Window
     {
-        static android_app* g_android_app = nullptr;
+        android_app* g_android_app = nullptr;
         Ref<AndroidWindow> g_window;
         StartupParams g_startup_params;
 

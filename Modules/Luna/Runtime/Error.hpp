@@ -398,12 +398,28 @@ namespace Luna
 
     //! Sets the error object of this thread.
     //! @details This function is auxiliary and it behaves the same as fetching the error object then setting it.
-    //! @param[in] code The failure result code to set.
+    //! If `code` is @ref E_ERROR_OBJECT, the current thread's stored `Error::code` and `Error::info` are preserved
+    //! and only `Error::message` is updated with the newly formatted string. Formatting occurs into a local buffer
+    //! before assigning `Error::message`, so passing `explain(E_ERROR_OBJECT)` as a format argument is safe.
+    //! In this recursive case, the existing `get_error().code` must already be a valid failure result code and must
+    //! not be @ref E_ERROR_OBJECT (asserted in debug builds).
+    //! @param[in] code The failure result code to set, or @ref E_ERROR_OBJECT to keep the existing error code and update only the message.
     //! @param[in] fmt The error message formatting syntax.
     //! @param[in] args The arguments for the error message.
     //! @return Returns @ref E_ERROR_OBJECT always, so you may chain this function with the return statement like `return set_error(...)`.
     inline ResultCode set_error_v(ResultCode code, const c8* fmt, VarList args)
     {
+        if (code == E_ERROR_OBJECT)
+        {
+            Error& err = get_error();
+            code = err.code;
+            luassert(code != E_ERROR_OBJECT);
+            luassert(failed(code));
+            c8 buf[1024];
+            vsnprintf(buf, 1024, fmt, args);
+            err.message = buf;
+            return E_ERROR_OBJECT;
+        }
         luassert(failed(code));
         get_error() = Error(code, fmt, args);
         return E_ERROR_OBJECT;
@@ -411,18 +427,22 @@ namespace Luna
 
     //! Sets the error object of this thread.
     //! @details This function is auxiliary and it behaves the same as fetching the error object then setting it.
-    //! @param[in] code The failure result code to set.
+    //! If `code` is @ref E_ERROR_OBJECT, the current thread's stored `Error::code` and `Error::info` are preserved
+    //! and only `Error::message` is updated with the newly formatted string. Formatting occurs into a local buffer
+    //! before assigning `Error::message`, so passing `explain(E_ERROR_OBJECT)` as a format argument is safe.
+    //! In this recursive case, the existing `get_error().code` must already be a valid failure result code and must
+    //! not be @ref E_ERROR_OBJECT (asserted in debug builds).
+    //! @param[in] code The failure result code to set, or @ref E_ERROR_OBJECT to keep the existing error code and update only the message.
     //! @param[in] fmt The error message formatting syntax.
     //! @param[in] args The arguments for the error message.
     //! @return Returns @ref E_ERROR_OBJECT always, so you may chain this function with the return statement like `return set_error(...)`.
     inline ResultCode set_error(ResultCode code, const c8* fmt, ...)
     {
-        luassert(failed(code));
         VarList args;
         va_start(args, fmt);
-        get_error() = Error(code, fmt, args);
+        ResultCode ret = set_error_v(code, fmt, args);
         va_end(args);
-        return E_ERROR_OBJECT;
+        return ret;
     }
 
     //! Gets a brief description of the result code.

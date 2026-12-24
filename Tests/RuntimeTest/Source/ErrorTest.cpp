@@ -49,6 +49,15 @@ namespace Luna
     static_assert(ok.valid());
     static_assert(is_plain_success(ok.errcode()));
 
+    static ResultCode call_set_error_v(ResultCode code, const c8* fmt, ...)
+    {
+        VarList args;
+        va_start(args, fmt);
+        ResultCode ret = set_error_v(code, fmt, args);
+        va_end(args);
+        return ret;
+    }
+
     void error_test()
     {
         lutest(!strcmp(get_error_category_name(ERROR_CATEGORY), "Runtime"));
@@ -86,5 +95,32 @@ namespace Luna
         lutest(value_with_status.errcode() == S_TEST_POSITIVE_STATUS);
         lutest(!failure.valid());
         lutest(failure.errcode() == E_TEST_FAILURE);
+
+        // Recursive set_error / set_error_v with E_ERROR_OBJECT preserves stored code and info while updating message.
+        ResultCode r1 = set_error(E_TEST_FAILURE, "inner error %d", 7);
+        lutest(r1 == E_ERROR_OBJECT);
+        get_error().info = Variant((i64)42);
+        ResultCode r2 = set_error(r1, "outer error: %s", explain(r1));
+        lutest(r2 == E_ERROR_OBJECT);
+        lutest(unwrap_errcode(r2) == E_TEST_FAILURE);
+        lutest(get_error().code == E_TEST_FAILURE);
+        lutest(!strcmp(explain(r2), "outer error: inner error 7"));
+        lutest(get_error().info.inum() == 42);
+
+        ResultCode r3 = call_set_error_v(r2, "top: %s", explain(r2));
+        lutest(r3 == E_ERROR_OBJECT);
+        lutest(unwrap_errcode(r3) == E_TEST_FAILURE);
+        lutest(get_error().code == E_TEST_FAILURE);
+        lutest(!strcmp(explain(r3), "top: outer error: inner error 7"));
+        lutest(get_error().info.inum() == 42);
+
+        // Setting a fresh failure code replaces code, message, and resets info.
+        ResultCode r4 = set_error(E_BAD_DATA, "fresh error");
+        lutest(r4 == E_ERROR_OBJECT);
+        lutest(unwrap_errcode(r4) == E_BAD_DATA);
+        lutest(!strcmp(explain(r4), "fresh error"));
+        lutest(get_error().info.empty());
+
+        get_error().reset();
     }
 }

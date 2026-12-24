@@ -15,7 +15,10 @@ namespace Luna
     namespace Window
     {
         extern StartupParams g_startup_params;
+        extern bool g_window_initialized;
         RV platform_init();
         void platform_close();
+        R<Path> platform_get_application_data_dir();
+        R<Path> platform_get_application_cache_dir();
     }
 }

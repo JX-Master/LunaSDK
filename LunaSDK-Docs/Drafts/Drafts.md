@@ -18,3 +18,6 @@ Documents in this directory are drafts awaiting review and promotion into the us
 - [[Asset Databases]]
 - [[Asset Database Format]]
 - [[Converting Asset Metadata]]
+
+## Window
+- [[Application Directories]]

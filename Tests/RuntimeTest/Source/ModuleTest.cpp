@@ -44,6 +44,14 @@ namespace Luna
                 return ok;
             }
         };
+        struct FailingModule : Module
+        {
+            const c8* get_name() override { return "RuntimeTestFailingModule"; }
+            RV on_init() override
+            {
+                return set_error(E_BAD_ARGUMENTS, "custom module init error");
+            }
+        };
     }
 
     void module_test()
@@ -74,5 +82,17 @@ namespace Luna
         for (auto& module : extra_modules) lutest(!is_module_initialized(&module));
         lupanic_if_failed(init_modules());
         for (auto& module : extra_modules) lutest(module.m_init_count == 1);
+
+        // A failing on_init that returns set_error(...) must preserve its underlying error code and message.
+        static FailingModule failing;
+        lupanic_if_failed(add_module(&failing));
+        RV fail_res = init_module(&failing);
+        lutest(failed(fail_res));
+        lutest(fail_res.errcode() == E_ERROR_OBJECT);
+        lutest(unwrap_errcode(fail_res.errcode()) == E_BAD_ARGUMENTS);
+        lutest(strstr(explain(fail_res.errcode()), "custom module init error") != nullptr);
+        lutest(!is_module_initialized(&failing));
+        remove_module(&failing);
+        get_error().reset();
     }
 }

@@ -308,6 +308,8 @@ if(failed(result))
 
 `explain` returns the thread-local message for `E_ERROR_OBJECT`; otherwise it returns registered result metadata when available.
 
+If `E_ERROR_OBJECT` is passed to `set_error` or `set_error_v` (for example, when re-wrapping an error returned by a callee that already called `set_error`), the current thread's stored `Error::code` and `Error::info` are preserved and only `Error::message` is updated with the new formatted text. Formatting writes into a local buffer before replacing `Error::message`, so passing `explain(E_ERROR_OBJECT)` as a format argument is safe. In this recursive case, the stored `Error::code` must already be a valid failure code and must not be `E_ERROR_OBJECT`.
+
 ### Propagating failures with macros
 
 `lutry`, `luexp`, `lulet`, `luset`, `luthrow`, `lucatch`, and `lucatchret` reduce repetitive failure checks:

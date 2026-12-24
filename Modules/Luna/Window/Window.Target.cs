@@ -31,7 +31,7 @@ public sealed class WindowTargetRules : TargetRules
             Headers("Cocoa/*.hpp", "Source/Cocoa/*.h", "Source/Backend/Cocoa/*.h");
             MetaHeaders("Cocoa/CocoaWindow.hpp", "Source/Backend/Cocoa/CocoaWindowImpl.h");
             Sources("Source/Backend/Cocoa/*.mm", "Source/Cocoa/*.mm");
-            Frameworks("AppKit", "UniformTypeIdentifiers");
+            Frameworks("Foundation", "AppKit", "UniformTypeIdentifiers");
         }
         else if(Platform == BuildPlatform.IOS)
         {

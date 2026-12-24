@@ -167,7 +167,7 @@ namespace Luna
         }
         lucatch
         {
-            return set_error(luerr, "Failed to initialize module %s: %s", handle->get_name(), explain(luerr));
+            return set_error(unwrap_errcode(luerr), "Failed to initialize module %s: %s", handle->get_name(), explain(luerr));
         }
         return ok;
     }
