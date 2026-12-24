@@ -14,12 +14,13 @@
 #include <Luna/Runtime/StringUtils.hpp>
 #include <Luna/Runtime/Thread.hpp>
 #include <Luna/VariantUtils/JSON.hpp>
+#include <Luna/Test/Test.hpp>
 #include <stdio.h>
 
 using namespace Luna;
 using namespace Luna::MCP;
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
 namespace
 {

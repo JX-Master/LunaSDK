@@ -659,16 +659,16 @@ namespace Luna
         //! The destructor function for this type. If `nullptr`, the default destructor will be used.
         structure_dtor_t* dtor = nullptr;
         //! The copy constructor for this type. If `nullptr`, the type is considered trivially copy constructable.
-        //! Use @ref unsupported_copy_ctor for types that explicitly disable copy construction.
+        //! Use @ref get_unsupported_copy_ctor for types that explicitly disable copy construction.
         structure_copy_ctor_t* copy_ctor = nullptr;
         //! The move constructor for this type. If `nullptr`, the type is considered trivially move constructable.
-        //! Use @ref unsupported_move_ctor for types that explicitly disable move construction.
+        //! Use @ref get_unsupported_move_ctor for types that explicitly disable move construction.
         structure_move_ctor_t* move_ctor = nullptr;
         //! The copy assignment operator for this type. If `nullptr`, the type is considered trivially copy assignable.
-        //! Use @ref unsupported_copy_assign for types that explicitly disable copy assignment.
+        //! Use @ref get_unsupported_copy_assign for types that explicitly disable copy assignment.
         structure_copy_assign_t* copy_assign = nullptr;
         //! The move assignment operator for this type. If `nullptr`, the type is considered trivially move assignable.
-        //! Use @ref unsupported_move_assign for types that explicitly disable move assignment.
+        //! Use @ref get_unsupported_move_assign for types that explicitly disable move assignment.
         structure_move_assign_t* move_assign = nullptr;
         //! The properties of this structure type.
         Array<StructurePropertyDesc> properties;
@@ -888,10 +888,23 @@ namespace Luna
         move_assign((_Ty*)dst, (_Ty*)src);
     }
 
+    //! Sentinel function invoked when copy construction is attempted on a type that does not support it.
     LUNA_RUNTIME_API void unsupported_copy_ctor(typeinfo_t type, void* dst, const void* src);
+    //! Sentinel function invoked when move construction is attempted on a type that does not support it.
     LUNA_RUNTIME_API void unsupported_move_ctor(typeinfo_t type, void* dst, void* src);
+    //! Sentinel function invoked when copy assignment is attempted on a type that does not support it.
     LUNA_RUNTIME_API void unsupported_copy_assign(typeinfo_t type, void* dst, const void* src);
+    //! Sentinel function invoked when move assignment is attempted on a type that does not support it.
     LUNA_RUNTIME_API void unsupported_move_assign(typeinfo_t type, void* dst, void* src);
+
+    //! Gets the canonical sentinel function pointer for unsupported copy construction.
+    LUNA_RUNTIME_API structure_copy_ctor_t* get_unsupported_copy_ctor();
+    //! Gets the canonical sentinel function pointer for unsupported move construction.
+    LUNA_RUNTIME_API structure_move_ctor_t* get_unsupported_move_ctor();
+    //! Gets the canonical sentinel function pointer for unsupported copy assignment.
+    LUNA_RUNTIME_API structure_copy_assign_t* get_unsupported_copy_assign();
+    //! Gets the canonical sentinel function pointer for unsupported move assignment.
+    LUNA_RUNTIME_API structure_move_assign_t* get_unsupported_move_assign();
 
     template <typename _Ty>
     constexpr bool can_default_copy_construct_v = requires(_Ty* dst, const _Ty* src) { new (dst) _Ty(*src); };
@@ -929,7 +942,7 @@ namespace Luna
         }
         else if constexpr (!can_default_copy_construct_v<_Ty>)
         {
-            desc.copy_ctor = unsupported_copy_ctor;
+            desc.copy_ctor = get_unsupported_copy_ctor();
         }
         if constexpr (can_default_move_construct_v<_Ty> && !is_trivially_move_constructible_v<_Ty>)
         {
@@ -937,7 +950,7 @@ namespace Luna
         }
         else if constexpr (!can_default_move_construct_v<_Ty>)
         {
-            desc.move_ctor = unsupported_move_ctor;
+            desc.move_ctor = get_unsupported_move_ctor();
         }
         if constexpr (can_default_copy_assign_v<_Ty> && !is_trivially_copy_assignable_v<_Ty>)
         {
@@ -945,7 +958,7 @@ namespace Luna
         }
         else if constexpr (!can_default_copy_assign_v<_Ty>)
         {
-            desc.copy_assign = unsupported_copy_assign;
+            desc.copy_assign = get_unsupported_copy_assign();
         }
         if constexpr (can_default_move_assign_v<_Ty> && !is_trivially_move_assignable_v<_Ty>)
         {
@@ -953,7 +966,7 @@ namespace Luna
         }
         else if constexpr (!can_default_move_assign_v<_Ty>)
         {
-            desc.move_assign = unsupported_move_assign;
+            desc.move_assign = get_unsupported_move_assign();
         }
         desc.properties = properties;
         desc.trivially_relocatable = is_trivially_relocatable_v<_Ty>;
@@ -1001,15 +1014,15 @@ namespace Luna
         desc.alignment = alignof(_Ty);
         desc.ctor = nullptr;
         desc.dtor = is_trivially_destructible_v<_Ty> ? nullptr : default_dtor<_Ty>;
-        desc.copy_ctor = unsupported_copy_ctor;
-        desc.move_ctor = unsupported_move_ctor;
+        desc.copy_ctor = get_unsupported_copy_ctor();
+        desc.move_ctor = get_unsupported_move_ctor();
         if constexpr (can_default_copy_assign_v<_Ty> && !is_trivially_copy_assignable_v<_Ty>)
         {
             desc.copy_assign = default_copy_assign<_Ty>;
         }
         else if constexpr (!can_default_copy_assign_v<_Ty>)
         {
-            desc.copy_assign = unsupported_copy_assign;
+            desc.copy_assign = get_unsupported_copy_assign();
         }
         if constexpr (can_default_move_assign_v<_Ty> && !is_trivially_move_assignable_v<_Ty>)
         {
@@ -1017,7 +1030,7 @@ namespace Luna
         }
         else if constexpr (!can_default_move_assign_v<_Ty>)
         {
-            desc.move_assign = unsupported_move_assign;
+            desc.move_assign = get_unsupported_move_assign();
         }
         desc.properties = properties;
         desc.trivially_relocatable = is_trivially_relocatable_v<_Ty>;

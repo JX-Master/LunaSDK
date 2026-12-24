@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class TouchInputTestTargetRules : TargetRules
 {
@@ -8,7 +8,8 @@ public sealed class TouchInputTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit", "window");
         Sources("Source/*.cpp");
-        DependsOn("Runtime", "Window", "GUI", "EditorGUI", "GUIWindow");
+        DependsOn("Runtime", "Window", "GUI", "EditorGUI", "GUIWindow", "Test");
     }
 }

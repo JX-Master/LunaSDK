@@ -13,6 +13,7 @@
 #include <Luna/Runtime/Vector.hpp>
 #include <Luna/TLS/TLS.hpp>
 #include <Luna/TLS/IO.hpp>
+#include <Luna/Test/Test.hpp>
 #include <mbedtls/net_sockets.h>
 #include "../../Shared/TLSFixtures.hpp"
 #include <cstdio>
@@ -22,7 +23,8 @@ using namespace Luna;
 using namespace Luna::TLS;
 using namespace Fixtures;
 
-#define check(expr) do { if(!(expr)) { fprintf(stderr, "TLSTest failed at line %d: %s\n", __LINE__, #expr); exit(1); } } while(0)
+static bool g_tls_interop_mode = false;
+#define check(expr) do { if(g_tls_interop_mode) { if(!(expr)) { fprintf(stderr, "TLSTest failed at line %d: %s\n", __LINE__, #expr); exit(1); } } else { luexpect_true(expr); } } while(0)
 
 static void test_resources()
 {
@@ -338,17 +340,37 @@ static void interop_peer(Role role, const c8* hostname)
     check(connection->shutdown().valid());
 }
 
-int main(int argc, char** argv)
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({module_tls()}));
-    lupanic_if_failed(init_modules());
+    Module* const g_tls_modules[] = { module_tls() };
+
+    Test::RunConfig make_tls_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "TLSTest";
+        config.modules = { g_tls_modules, sizeof(g_tls_modules) / sizeof(g_tls_modules[0]) };
+        return config;
+    }
+}
+
+LUNA_TEST(TLS, Suite)
+{
+    run_tests();
+}
+
+int main(int argc, const char** argv)
+{
     bool client = argc == 3 && !strcmp(argv[1], "--interop-client");
     bool server = argc == 2 && !strcmp(argv[1], "--interop-server");
-    if(client) interop_peer(Role::client, argv[2]);
-    else if(server) interop_peer(Role::server, nullptr);
-    else run_tests();
-    Luna::close();
-    if(!client && !server) printf("TLSTest passed.\n");
-    return 0;
+    if(client || server)
+    {
+        g_tls_interop_mode = true;
+        lupanic_if_failed(Luna::init());
+        lupanic_if_failed(add_modules({module_tls()}));
+        lupanic_if_failed(init_modules());
+        interop_peer(client ? Role::client : Role::server, client ? argv[2] : nullptr);
+        Luna::close();
+        return 0;
+    }
+    return Test::run_tests(argc, argv, make_tls_run_config());
 }

@@ -13,6 +13,7 @@
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/File.hpp>
 #include <Luna/Zip/Zip.hpp>
+#include <Luna/Test/Test.hpp>
 #include <cstdio>
 using namespace Luna;
 using namespace Luna::Zip;
@@ -32,8 +33,7 @@ static T must(R<T> result)
 template <typename T>
 static void expect_error(R<T> result, ResultCode code)
 {
-    luassert_always(failed(result));
-    luassert_always(unwrap_errcode(result.errcode()) == code);
+    luexpect_err(result, code);
 }
 
 static Ref<ZipTestStream> data_stream(const c8* text)
@@ -323,14 +323,43 @@ static void run_tests(const c8* output_path, const c8* import_path)
     }
 }
 
-int main(int argc, char** argv)
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({module_zip()}));
-    lupanic_if_failed(init_modules());
-    Meta::register_ZipTest_types();
-    run_tests(argc > 1 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr);
-    Luna::close();
-    printf("ZipTest: all tests passed.\n");
-    return 0;
+    Module* const g_zip_modules[] = { module_zip() };
+
+    void register_zip_types()
+    {
+        Meta::register_ZipTest_types();
+    }
+
+    Test::RunConfig make_zip_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "ZipTest";
+        config.modules = { g_zip_modules, sizeof(g_zip_modules) / sizeof(g_zip_modules[0]) };
+        config.after_runtime_init = &register_zip_types;
+        return config;
+    }
+}
+
+LUNA_TEST(Zip, ArchiveOperations)
+{
+    run_tests(nullptr, nullptr);
+}
+
+int main(int argc, const char** argv)
+{
+    // Preserve positional CLI mode used by Tests/ZipTest/Interop.py.
+    if(argc > 1 && argv[1] && argv[1][0] != '-')
+    {
+        lupanic_if_failed(Luna::init());
+        lupanic_if_failed(add_modules({module_zip()}));
+        lupanic_if_failed(init_modules());
+        Meta::register_ZipTest_types();
+        run_tests(argv[1], argc > 2 ? argv[2] : nullptr);
+        Luna::close();
+        printf("ZipTest: all tests passed.\n");
+        return 0;
+    }
+    return Test::run_tests(argc, argv, make_zip_run_config());
 }

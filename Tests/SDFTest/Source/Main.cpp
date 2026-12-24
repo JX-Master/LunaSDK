@@ -9,6 +9,7 @@
 #include <Luna/RHI/RHI.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Math/Transform.hpp>
+#include <Luna/Test/Main.hpp>
 #include <cstdio>
 #include <limits>
 
@@ -182,14 +183,20 @@ namespace
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(init());
-    lupanic_if_failed(test_programs());
-    lupanic_if_failed(add_modules({SDF::module_sdf()}));
-    lupanic_if_failed(init_modules());
-    lupanic_if_failed(test_rendering());
-    close();
-    std::puts("SDF program and offscreen rendering tests passed.");
-    return 0;
+    Module* const g_sdf_modules[] = { SDF::module_sdf() };
+
+    Test::RunConfig make_sdf_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "SDFTest";
+        config.modules = { g_sdf_modules, sizeof(g_sdf_modules) / sizeof(g_sdf_modules[0]) };
+        return config;
+    }
 }
+
+LUNA_TEST(SDF, Programs) { luexpect_ok(test_programs()); }
+LUNA_TEST(SDF, Rendering) { luexpect_ok(test_rendering()); }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_sdf_run_config())

@@ -13,6 +13,7 @@
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Guid.hpp>
 #include <Luna/Runtime/File.hpp>
+#include <Luna/Test/Main.hpp>
 
 using namespace Luna;
 using namespace Luna::GameGUIEditor;
@@ -261,14 +262,24 @@ namespace
 
 void explorer_test();
 
-int main()
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({GameGUI::module_game_gui(), EditorGUI::module_editor_gui(),
-        Frontend::module_frontend()}));
-    lupanic_if_failed(init_modules());
-    palette_drag_test();
-    explorer_test();
-    Luna::close();
-    return 0;
+    Module* const g_game_gui_editor_modules[] = {
+        GameGUI::module_game_gui(),
+        EditorGUI::module_editor_gui(),
+        Frontend::module_frontend()
+    };
+
+    Test::RunConfig make_game_gui_editor_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "GameGUIEditorTest";
+        config.modules = { g_game_gui_editor_modules, sizeof(g_game_gui_editor_modules) / sizeof(g_game_gui_editor_modules[0]) };
+        return config;
+    }
 }
+
+LUNA_TEST(GameGUIEditor, PaletteDrag) { palette_drag_test(); }
+LUNA_TEST(GameGUIEditor, Explorer) { explorer_test(); }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_game_gui_editor_run_config())

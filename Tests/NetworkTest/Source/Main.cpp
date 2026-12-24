@@ -11,6 +11,7 @@
 #include <Luna/Network/SocketPoller.hpp>
 #include <Luna/Runtime/Assert.hpp>
 #include <Luna/Runtime/Log.hpp>
+#include <Luna/Test/Main.hpp>
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Thread.hpp>
@@ -18,7 +19,7 @@
 using namespace Luna;
 using namespace Luna::Network;
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
 namespace
 {
@@ -832,22 +833,34 @@ namespace
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(init());
-    lupanic_if_failed(add_modules({module_network()}));
-    lupanic_if_failed(init_modules());
-    set_log_to_platform_enabled(true);
-    set_log_to_platform_verbosity(LogVerbosity::warning);
-    address_info_test();
-    tcp_loopback_test(AddressFamily::ipv4);
-    tcp_loopback_test(AddressFamily::ipv6);
-    udp_loopback_test(AddressFamily::ipv4);
-    udp_loopback_test(AddressFamily::ipv6);
-    socket_poller_wake_test();
-    socket_poller_tcp_test();
-    socket_poller_udp_test();
-    socket_error_path_test();
-    close();
-    return 0;
+    Module* const g_network_modules[] = { module_network() };
+
+    void configure_network_log()
+    {
+        set_log_to_platform_enabled(true);
+        set_log_to_platform_verbosity(LogVerbosity::warning);
+    }
+
+    Test::RunConfig make_network_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "NetworkTest";
+        config.modules = { g_network_modules, sizeof(g_network_modules) / sizeof(g_network_modules[0]) };
+        config.after_runtime_init = &configure_network_log;
+        return config;
+    }
 }
+
+LUNA_TEST(Network, AddressInfo) { address_info_test(); }
+LUNA_TEST(Network, TCPLoopbackIPv4) { tcp_loopback_test(AddressFamily::ipv4); }
+LUNA_TEST(Network, TCPLoopbackIPv6) { tcp_loopback_test(AddressFamily::ipv6); }
+LUNA_TEST(Network, UDPLoopbackIPv4) { udp_loopback_test(AddressFamily::ipv4); }
+LUNA_TEST(Network, UDPLoopbackIPv6) { udp_loopback_test(AddressFamily::ipv6); }
+LUNA_TEST(Network, SocketPollerWake) { socket_poller_wake_test(); }
+LUNA_TEST(Network, SocketPollerTCP) { socket_poller_tcp_test(); }
+LUNA_TEST(Network, SocketPollerUDP) { socket_poller_udp_test(); }
+LUNA_TEST(Network, SocketErrorPath) { socket_error_path_test(); }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_network_run_config())

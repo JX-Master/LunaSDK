@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class EditorGUIRedrawTestTargetRules : TargetRules
 {
@@ -8,7 +8,8 @@ public sealed class EditorGUIRedrawTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit", "gui");
         Sources("Source/*.cpp");
-        DependsOn("Runtime", "GUI", "EditorGUI");
+        DependsOn("Runtime", "GUI", "EditorGUI", "Test");
     }
 }

@@ -17,7 +17,7 @@
 #include <Luna/Runtime/Vector.hpp>
 #include <Luna/VFS/NativeFileSystem.hpp>
 #include <Luna/VFS/VFS.hpp>
-#include <Luna/Window/AppMain.hpp>
+#include <Luna/Test/WindowMain.hpp>
 #include <Luna/Window/Application.hpp>
 #include <Luna/Window/Window.hpp>
 #include <cstdio>
@@ -33,7 +33,7 @@
 
 using namespace Luna;
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
 namespace
 {
@@ -521,22 +521,23 @@ namespace
     }
 }
 
+LUNA_TEST_EX(WindowAppDir, ApplicationDirectories, { .tags = "window", .runtime_policy = ::Luna::Test::RuntimePolicy::manual })
+{
+    lurequire_ok(Luna::init());
+    run_tests();
+    Luna::close();
+}
+
 int luna_main(int argc, const char* argv[])
 {
-    bool unconfigured_mode = (argc >= 2 && strcmp(argv[1], "--unconfigured") == 0);
-    lupanic_if_failed(Luna::init());
-    if(unconfigured_mode)
+    if(argc >= 2 && strcmp(argv[1], "--unconfigured") == 0)
     {
+        lupanic_if_failed(Luna::init());
         run_unconfigured_test();
+        Luna::close();
+        return 0;
     }
-    else
-    {
-        run_tests();
-    }
-    Luna::close();
-    if(!unconfigured_mode)
-    {
-        std::puts("WindowAppDirTest: all tests passed.");
-    }
-    return 0;
+    Test::RunConfig config;
+    config.suite_name = "WindowAppDirTest";
+    return Test::run_tests(argc, argv, config);
 }

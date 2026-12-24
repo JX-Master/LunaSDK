@@ -46,10 +46,10 @@ namespace Luna
         desc.alignment = alignof(_Ty);
         desc.ctor = nullptr;
         desc.dtor = default_dtor<_Ty>;
-        desc.copy_ctor = unsupported_copy_ctor;
-        desc.move_ctor = unsupported_move_ctor;
-        desc.copy_assign = unsupported_copy_assign;
-        desc.move_assign = unsupported_move_assign;
+        desc.copy_ctor = get_unsupported_copy_ctor();
+        desc.move_ctor = get_unsupported_move_ctor();
+        desc.copy_assign = get_unsupported_copy_assign();
+        desc.move_assign = get_unsupported_move_assign();
         return register_struct_type(desc);
     }
 

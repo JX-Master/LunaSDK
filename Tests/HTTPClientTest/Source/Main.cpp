@@ -291,15 +291,32 @@ static bool transport_test(bool early_reply)
     return true;
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(init());
-    lupanic_if_failed(add_modules({module_http()}));
-    lupanic_if_failed(init_modules());
-    Meta::register_HTTPClientTest_types();
-    bool passed = client_test() && concurrency_test() && protocol_test() &&
-        transport_test(true) && transport_test(false);
-    Luna::close();
-    if(passed) puts("HTTP client tests passed.");
-    return passed ? 0 : 1;
+    Module* const g_http_client_modules[] = { module_http() };
+
+    void register_http_client_types()
+    {
+        Meta::register_HTTPClientTest_types();
+    }
+
+    Test::RunConfig make_http_client_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "HTTPClientTest";
+        config.modules = { g_http_client_modules, sizeof(g_http_client_modules) / sizeof(g_http_client_modules[0]) };
+        config.after_runtime_init = &register_http_client_types;
+        return config;
+    }
+}
+
+LUNA_TEST(HTTPClient, Client) { luexpect_true(client_test()); }
+LUNA_TEST(HTTPClient, Concurrency) { luexpect_true(concurrency_test()); }
+LUNA_TEST(HTTPClient, Protocol) { luexpect_true(protocol_test()); }
+LUNA_TEST(HTTPClient, TransportTLS12) { luexpect_true(transport_test(true)); }
+LUNA_TEST(HTTPClient, TransportPlain) { luexpect_true(transport_test(false)); }
+
+int main(int argc, const char* argv[])
+{
+    return Test::run_tests(argc, argv, make_http_client_run_config());
 }

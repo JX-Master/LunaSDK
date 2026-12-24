@@ -12,6 +12,7 @@
 #include <Luna/Runtime/Time.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Module.hpp>
+#include <Luna/Test/Main.hpp>
 namespace Luna
 {
     using namespace JobSystem;
@@ -55,7 +56,7 @@ namespace Luna
 
     void job_system_test()
     {
-        auto scheduler = JobSystem::new_job_scheduler().get();
+        lurequire_unwrap(scheduler, JobSystem::new_job_scheduler());
         {
             u64 begin_time = get_ticks();
             constexpr usize N = 100;
@@ -85,12 +86,22 @@ namespace Luna
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(Luna::add_module(Luna::module_job_system()));
-    lupanic_if_failed(Luna::init_modules());
-    Luna::job_system_test();
-    Luna::close();
-    return 0;
+    Luna::Module* const g_modules[] = { Luna::module_job_system() };
+
+    Luna::Test::RunConfig make_run_config()
+    {
+        Luna::Test::RunConfig config;
+        config.suite_name = "JobSystemTest";
+        config.modules = { g_modules, sizeof(g_modules) / sizeof(g_modules[0]) };
+        return config;
+    }
 }
+
+LUNA_TEST(JobSystem, ParallelAndRecursive)
+{
+    Luna::job_system_test();
+}
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_run_config())

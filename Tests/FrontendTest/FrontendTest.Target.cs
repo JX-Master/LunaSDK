@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class FrontendTestTargetRules : TargetRules
 {
@@ -11,7 +11,8 @@ public sealed class FrontendTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit");
         Sources("Source/**.cpp");
-        DependsOn("Runtime", "Frontend");
+        DependsOn("Runtime", "Frontend", "Test");
     }
 }

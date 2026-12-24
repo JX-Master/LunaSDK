@@ -19,11 +19,12 @@
 #include <cstring>
 #include "WriteFileCommand.hpp"
 #include "MakeSystemTest.meta.generated.hpp"
+#include <Luna/Test/Main.hpp>
 
 using namespace Luna;
 using namespace Luna::MakeSystem;
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
 namespace
 {
@@ -425,20 +426,32 @@ static void side_output_test()
     lutest(command_count == 1);
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(init());
-    lupanic_if_failed(add_module(module_make_system()));
-    lupanic_if_failed(init_modules());
-    Meta::register_MakeSystemTest_types();
-    incremental_and_action_key_test();
-    depfile_test();
-    graph_validation_test();
-    missing_input_test();
-    missing_output_test();
-    command_failure_test();
-    phony_test();
-    side_output_test();
-    close();
-    return 0;
+    Module* const g_modules[] = { module_make_system() };
+
+    void register_types()
+    {
+        Meta::register_MakeSystemTest_types();
+    }
+
+    Test::RunConfig make_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "MakeSystemTest";
+        config.modules = { g_modules, sizeof(g_modules) / sizeof(g_modules[0]) };
+        config.after_runtime_init = &register_types;
+        return config;
+    }
 }
+
+LUNA_TEST(MakeSystem, IncrementalAndActionKey) { incremental_and_action_key_test(); }
+LUNA_TEST(MakeSystem, Depfile) { depfile_test(); }
+LUNA_TEST(MakeSystem, GraphValidation) { graph_validation_test(); }
+LUNA_TEST(MakeSystem, MissingInput) { missing_input_test(); }
+LUNA_TEST(MakeSystem, MissingOutput) { missing_output_test(); }
+LUNA_TEST(MakeSystem, CommandFailure) { command_failure_test(); }
+LUNA_TEST(MakeSystem, Phony) { phony_test(); }
+LUNA_TEST(MakeSystem, SideOutput) { side_output_test(); }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_run_config())

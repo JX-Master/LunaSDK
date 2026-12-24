@@ -16,12 +16,13 @@
 #include <Luna/VFS/VFS.hpp>
 #include <Luna/VFS/NativeFileSystem.hpp>
 #include <Luna/VG/TextArranger.hpp>
+#include <Luna/Test/Main.hpp>
 #include <cstring>
 
 using namespace Luna;
 using namespace Luna::GameGUI;
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
 namespace
 {
@@ -803,31 +804,50 @@ namespace
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({module_game_gui()}));
-    lupanic_if_failed(init_modules());
-    const c8* current_dir = get_current_dir();
-    auto file_system = VFS::new_native_file_system(current_dir);
-    release_current_dir(current_dir);
-    lupanic_if_failed(file_system);
-    RV mount_result = VFS::mount(file_system.get(), "/GameGUITest");
-    file_system.get() = nullptr;
-    lupanic_if_failed(mount_result);
-    document_asset_test();
-    topology_validation_test();
-    registry_and_state_test();
-    element_visual_effect_test();
-    authored_visual_effect_test();
-    button_action_test();
-    canvas_layout_test();
-    flex_stretch_overrides_explicit_cross_size_test();
-    text_content_measure_test();
-    flex_container_properties_test();
-    nested_asset_test();
-    nested_cycle_test();
-    lupanic_if_failed(VFS::unmount("/GameGUITest"));
-    Luna::close();
-    return 0;
+    Module* const g_game_gui_modules[] = { module_game_gui() };
+
+    class GameGUITestEnvironment : public Test::TestEnvironment
+    {
+    public:
+        const c8* get_name() const override { return "GameGUITestEnvironment"; }
+        void set_up() override
+        {
+            const c8* current_dir = get_current_dir();
+            auto file_system = VFS::new_native_file_system(current_dir);
+            release_current_dir(current_dir);
+            lurequire_ok(file_system);
+            lurequire_ok(VFS::mount(file_system.get(), "/GameGUITest"));
+        }
+        void tear_down() override
+        {
+            auto _ = VFS::unmount("/GameGUITest");
+        }
+    };
+
+    LUNA_TEST_ENVIRONMENT(GameGUITestEnvironment);
+
+    Test::RunConfig make_game_gui_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "GameGUITest";
+        config.modules = { g_game_gui_modules, sizeof(g_game_gui_modules) / sizeof(g_game_gui_modules[0]) };
+        return config;
+    }
 }
+
+LUNA_TEST(GameGUI, DocumentAsset) { document_asset_test(); }
+LUNA_TEST(GameGUI, TopologyValidation) { topology_validation_test(); }
+LUNA_TEST(GameGUI, RegistryAndState) { registry_and_state_test(); }
+LUNA_TEST(GameGUI, ElementVisualEffect) { element_visual_effect_test(); }
+LUNA_TEST(GameGUI, AuthoredVisualEffect) { authored_visual_effect_test(); }
+LUNA_TEST(GameGUI, ButtonAction) { button_action_test(); }
+LUNA_TEST(GameGUI, CanvasLayout) { canvas_layout_test(); }
+LUNA_TEST(GameGUI, FlexStretchOverridesExplicitCrossSize) { flex_stretch_overrides_explicit_cross_size_test(); }
+LUNA_TEST(GameGUI, TextContentMeasure) { text_content_measure_test(); }
+LUNA_TEST(GameGUI, FlexContainerProperties) { flex_container_properties_test(); }
+LUNA_TEST(GameGUI, NestedAsset) { nested_asset_test(); }
+LUNA_TEST(GameGUI, NestedCycle) { nested_cycle_test(); }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_game_gui_run_config())

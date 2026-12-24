@@ -12,11 +12,12 @@
 #include <Luna/Runtime/Memory.hpp>
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/Runtime.hpp>
+#include <Luna/Test/Main.hpp>
 
 using namespace Luna;
 using namespace Luna::Frontend;
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
 namespace
 {
@@ -252,16 +253,23 @@ namespace
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(init());
-    lupanic_if_failed(add_modules({module_frontend()}));
-    lupanic_if_failed(init_modules());
-    resource_data_test();
-    resource_userdata_lifetime_test();
-    invocation_test();
-    nested_invocation_test();
-    self_modifying_handler_test();
-    close();
-    return 0;
+    Module* const g_modules[] = { module_frontend() };
+
+    Test::RunConfig make_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "FrontendTest";
+        config.modules = { g_modules, sizeof(g_modules) / sizeof(g_modules[0]) };
+        return config;
+    }
 }
+
+LUNA_TEST(Frontend, ResourceData) { resource_data_test(); }
+LUNA_TEST(Frontend, ResourceUserdataLifetime) { resource_userdata_lifetime_test(); }
+LUNA_TEST(Frontend, Invocation) { invocation_test(); }
+LUNA_TEST(Frontend, NestedInvocation) { nested_invocation_test(); }
+LUNA_TEST(Frontend, SelfModifyingHandler) { self_modifying_handler_test(); }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_run_config())

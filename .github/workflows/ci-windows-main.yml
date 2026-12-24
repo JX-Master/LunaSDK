@@ -40,10 +40,19 @@ jobs:
       - name: Build LunaBuild
         run: dotnet build LunaBuild.csproj --nologo
 
+      - name: Run LunaBuild Core tests
+        if: matrix.rhi_api == 'D3D12' && matrix.shared == 'shared'
+        run: dotnet run --project Tools/LunaBuild/tests/LunaBuild.Core.Tests/LunaBuild.Core.Tests.csproj
+
       - name: Build debug
         run: |
           $linkage = if ("${{ matrix.shared }}" -eq "shared") { "--shared" } else { "--static" }
           dotnet run --project LunaBuild.csproj -- build --all --mode Debug --platform Windows --arch ${{ matrix.arch }} --rhi ${{ matrix.rhi_api }} $linkage
+
+      - name: Test debug
+        run: |
+          $linkage = if ("${{ matrix.shared }}" -eq "shared") { "--shared" } else { "--static" }
+          dotnet run --project LunaBuild.csproj -- test --exclude-tag gpu,window --mode Debug --platform Windows --arch ${{ matrix.arch }} --rhi ${{ matrix.rhi_api }} $linkage --junit ./build/LunaBuild/test-results-debug.xml
 
       - name: Install debug
         run: |
@@ -54,6 +63,11 @@ jobs:
         run: |
           $linkage = if ("${{ matrix.shared }}" -eq "shared") { "--shared" } else { "--static" }
           dotnet run --project LunaBuild.csproj -- build --all --mode Release --platform Windows --arch ${{ matrix.arch }} --rhi ${{ matrix.rhi_api }} $linkage
+
+      - name: Test release
+        run: |
+          $linkage = if ("${{ matrix.shared }}" -eq "shared") { "--shared" } else { "--static" }
+          dotnet run --project LunaBuild.csproj -- test --exclude-tag gpu,window --mode Release --platform Windows --arch ${{ matrix.arch }} --rhi ${{ matrix.rhi_api }} $linkage --junit ./build/LunaBuild/test-results-release.xml
 
       - name: Install release
         run: |
@@ -71,3 +85,11 @@ jobs:
         with:
           name: ${{ matrix.os }}-${{ matrix.toolchain }}-${{ matrix.arch }}-${{ matrix.rhi_api }}-${{ matrix.shared }}-release
           path: ./install/${{ matrix.toolchain }}-${{ matrix.arch }}-${{ matrix.rhi_api }}-release
+
+      - name: Collect test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}-${{ matrix.toolchain }}-${{ matrix.arch }}-${{ matrix.rhi_api }}-${{ matrix.shared }}-test-reports
+          path: ./build/LunaBuild/test-results-*.xml
+          if-no-files-found: ignore

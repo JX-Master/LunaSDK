@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class WindowEventTestTargetRules : TargetRules
 {
@@ -7,9 +7,10 @@ public sealed class WindowEventTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit", "window");
         Headers("Source/*.hpp");
         MetaHeaders("Source/TestEvent.hpp");
         Sources("Source/*.cpp");
-        DependsOn("Runtime", "Window");
+        DependsOn("Runtime", "Window", "Test");
     }
 }

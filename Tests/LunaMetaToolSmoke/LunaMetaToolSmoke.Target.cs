@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class LunaMetaToolSmokeTargetRules : TargetRules
 {
@@ -10,9 +10,10 @@ public sealed class LunaMetaToolSmokeTargetRules : TargetRules
     {
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit");
         Headers("Source/*.hpp");
         MetaHeaders("Source/MetaSmoke.hpp", "Source/MetaSmokeBase.hpp", "Source/MetaSmokeEmpty.hpp");
         Sources("Source/*.cpp");
-        DependsOn("Runtime");
+        DependsOn("Runtime", "Test");
     }
 }

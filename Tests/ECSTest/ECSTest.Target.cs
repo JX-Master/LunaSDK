@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class ECSTestTargetRules : TargetRules
 {
@@ -11,9 +11,10 @@ public sealed class ECSTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit");
         Headers("*.hpp");
         MetaHeaders("Position.hpp");
         Sources("*.cpp");
-        DependsOn("Runtime", "JobSystem", "ECS");
+        DependsOn("Runtime", "JobSystem", "ECS", "Test");
     }
 }

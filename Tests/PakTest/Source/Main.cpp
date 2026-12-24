@@ -13,6 +13,7 @@
 #include <Luna/Zip/Zip.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Module.hpp>
+#include <Luna/Test/Test.hpp>
 #include <cstdio>
 #include <thread>
 
@@ -29,12 +30,7 @@ static T must(R<T> result)
 template <typename T>
 static void expect_error(R<T> result, ResultCode code)
 {
-    luassert_always(failed(result));
-    if(unwrap_errcode(result.errcode()) != code)
-    {
-        printf("Unexpected error: %s\n", explain(result.errcode()));
-        luassert_always(false);
-    }
+    luexpect_err(result, code);
 }
 
 static Ref<PakTestStream> data_stream(const c8* text = "")
@@ -507,27 +503,58 @@ static void import_test(const c8* path)
     expect_text(package, "imported/\xe6\x96\x87\xe4\xbb\xb6.txt", "compressed by Python");
 }
 
-int main(int argc, char** argv)
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({module_pak()}));
-    lupanic_if_failed(init_modules());
-    Meta::register_PakTest_types();
+    Module* const g_pak_modules[] = { module_pak() };
+
+    void register_pak_types()
     {
-        auto first = create_test();
-        auto second = edit_test(first);
-        reading_test();
-        staging_test(second);
-        validation_test();
-        empty_and_compression_test();
-        if(argc > 2) import_test(argv[2]);
-        if(argc > 1)
+        Meta::register_PakTest_types();
+    }
+
+    Test::RunConfig make_pak_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "PakTest";
+        config.modules = { g_pak_modules, sizeof(g_pak_modules) / sizeof(g_pak_modules[0]) };
+        config.after_runtime_init = &register_pak_types;
+        return config;
+    }
+}
+
+LUNA_TEST(Pak, ArchiveOperations)
+{
+    auto first = create_test();
+    auto second = edit_test(first);
+    reading_test();
+    staging_test(second);
+    validation_test();
+    empty_and_compression_test();
+}
+
+int main(int argc, const char** argv)
+{
+    // Preserve positional CLI mode used by Tests/PakTest/Interop.py.
+    if(argc > 1 && argv[1] && argv[1][0] != '-')
+    {
+        lupanic_if_failed(Luna::init());
+        lupanic_if_failed(add_modules({module_pak()}));
+        lupanic_if_failed(init_modules());
+        Meta::register_PakTest_types();
         {
+            auto first = create_test();
+            auto second = edit_test(first);
+            reading_test();
+            staging_test(second);
+            validation_test();
+            empty_and_compression_test();
+            if(argc > 2) import_test(argv[2]);
             auto output = must(Luna::open_file(argv[1], FileOpenFlag::write, FileCreationMode::create_always));
             lupanic_if_failed(output->write(second->bytes.data(), second->bytes.size()));
         }
+        Luna::close();
+        printf("PakTest passed.\n");
+        return 0;
     }
-    Luna::close();
-    printf("PakTest passed.\n");
-    return 0;
+    return Test::run_tests(argc, argv, make_pak_run_config());
 }

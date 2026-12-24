@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class PakTestTargetRules : TargetRules
 {
@@ -7,9 +7,10 @@ public sealed class PakTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit");
         Headers("Source/*.hpp");
         MetaHeaders("Source/TestStream.hpp");
         Sources("Source/*.cpp");
-        DependsOn("Runtime", "Zip", "Pak");
+        DependsOn("Runtime", "Zip", "Pak", "Test");
     }
 }

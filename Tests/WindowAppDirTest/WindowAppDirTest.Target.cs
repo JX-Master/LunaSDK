@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class WindowAppDirTestTargetRules : TargetRules
 {
@@ -11,7 +11,8 @@ public sealed class WindowAppDirTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit", "window");
         Sources("Source/*.cpp");
-        DependsOn("Runtime", "Window", "VFS");
+        DependsOn("Runtime", "Window", "VFS", "Test");
     }
 }

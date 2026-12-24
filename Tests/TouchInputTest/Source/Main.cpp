@@ -14,6 +14,7 @@
 #include <Luna/EditorGUI/EditorGUI.hpp>
 #include <Luna/GUIWindow/GUIWindow.hpp>
 #include <Luna/Window/Event.hpp>
+#include <Luna/Test/Main.hpp>
 #ifdef LUNA_PLATFORM_WINDOWS
 #include <Luna/Window/Windows/Win32Window.hpp>
 #endif
@@ -21,7 +22,7 @@
 #include <cmath>
 
 using namespace Luna;
-#define CHECK(condition) do { if(!(condition)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); return false; } } while(false)
+#define CHECK(condition) do { if(!luexpect(condition)) return false; } while(false)
 
 namespace
 {
@@ -660,32 +661,29 @@ namespace
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({EditorGUI::module_editor_gui(), GUIWindow::module_gui_window()}));
-    lupanic_if_failed(init_modules());
-    struct Test { const char* name; bool(*run)(); };
-    const Test tests[] = {
-        {"independent mouse and multiple touch contacts", independent_contacts},
-        {"cancellation, disappearing targets and ID reuse", cancellation_and_reuse},
-        {"tap thresholds, double tap and explicit contact capture", tap_threshold_and_capture},
-        {"content scrolling, click cancellation and directional arbitration", scroll_and_arbitration},
-        {"widget activation and concurrent manipulation ownership", widget_activation_and_ownership},
-        {"touch text editing, scalar dragging and table resizing", text_drag_and_table},
-        {"nested scrolling skips inner views without overflow", nested_scroll_views},
-        {"touch color picking and floating dock manipulation", color_picker_and_docking},
-        {"touch menus remain open under passive mouse hover", touch_menu_keeps_passive_mouse_hover},
-        {"GUIWindow converts redraw deadlines to event wait timeouts", gui_window_redraw_timeout},
-        {"Window input keeps touch events independent", window_input_preserves_touch}
-    };
-    usize failures = 0;
-    for(const Test& test : tests)
+    Module* const g_touch_input_modules[] = { EditorGUI::module_editor_gui(), GUIWindow::module_gui_window() };
+
+    Test::RunConfig make_touch_input_run_config()
     {
-        bool passed = test.run();
-        std::printf("%s: %s\n", passed ? "PASS" : "FAIL", test.name);
-        if(!passed) ++failures;
+        Test::RunConfig config;
+        config.suite_name = "TouchInputTest";
+        config.modules = { g_touch_input_modules, sizeof(g_touch_input_modules) / sizeof(g_touch_input_modules[0]) };
+        return config;
     }
-    Luna::close();
-    return failures ? 1 : 0;
 }
+
+LUNA_TEST(TouchInput, IndependentContacts) { luexpect_true(independent_contacts()); }
+LUNA_TEST(TouchInput, CancellationAndReuse) { luexpect_true(cancellation_and_reuse()); }
+LUNA_TEST(TouchInput, TapThresholdAndCapture) { luexpect_true(tap_threshold_and_capture()); }
+LUNA_TEST(TouchInput, ScrollAndArbitration) { luexpect_true(scroll_and_arbitration()); }
+LUNA_TEST(TouchInput, WidgetActivationAndOwnership) { luexpect_true(widget_activation_and_ownership()); }
+LUNA_TEST(TouchInput, TextDragAndTable) { luexpect_true(text_drag_and_table()); }
+LUNA_TEST(TouchInput, NestedScrollViews) { luexpect_true(nested_scroll_views()); }
+LUNA_TEST(TouchInput, ColorPickerAndDocking) { luexpect_true(color_picker_and_docking()); }
+LUNA_TEST(TouchInput, TouchMenuKeepsPassiveMouseHover) { luexpect_true(touch_menu_keeps_passive_mouse_hover()); }
+LUNA_TEST(TouchInput, GUIWindowRedrawTimeout) { luexpect_true(gui_window_redraw_timeout()); }
+LUNA_TEST(TouchInput, WindowInputPreservesTouch) { luexpect_true(window_input_preserves_touch()); }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_touch_input_run_config())

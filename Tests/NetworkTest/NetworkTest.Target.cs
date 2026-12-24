@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class NetworkTestTargetRules : TargetRules
 {
@@ -11,7 +11,8 @@ public sealed class NetworkTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit", "network");
         Sources("Source/**.cpp");
-        DependsOn("Runtime", "Network");
+        DependsOn("Runtime", "Network", "Test");
     }
 }

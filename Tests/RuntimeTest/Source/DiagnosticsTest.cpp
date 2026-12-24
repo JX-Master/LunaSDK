@@ -39,12 +39,15 @@ namespace Luna
         // Assert handler install, invoke, query, and restore.
         void* prev_userdata = nullptr;
         assert_handler_t* prev_handler = get_assert_handler(&prev_userdata);
-        lutest(prev_handler == nullptr);
-        lutest(prev_userdata == nullptr);
+
+        set_assert_handler(nullptr);
+        void* active_userdata = (void*)0x1;
+        lutest(get_assert_handler(&active_userdata) == nullptr);
+        lutest(active_userdata == nullptr);
 
         AssertCapture capture;
         set_assert_handler(capture_assert_handler, &capture);
-        void* active_userdata = nullptr;
+        active_userdata = nullptr;
         lutest(get_assert_handler(&active_userdata) == capture_assert_handler);
         lutest(active_userdata == &capture);
 
@@ -58,6 +61,8 @@ namespace Luna
         active_userdata = (void*)0x1;
         lutest(get_assert_handler(&active_userdata) == nullptr);
         lutest(active_userdata == nullptr);
+
+        set_assert_handler(prev_handler, prev_userdata);
 
         // Assert dialog toggle round-trip.
         const bool original_dialog = is_assert_dialog_enabled();

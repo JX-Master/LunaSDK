@@ -27,6 +27,7 @@
 #include <Luna/VFS/NativeFileSystem.hpp>
 #include <cstdlib>
 #include "AssetTest.meta.generated.hpp"
+#include <Luna/Test/Main.hpp>
 
 using namespace Luna;
 
@@ -743,34 +744,62 @@ namespace
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({module_variant_utils(), module_vfs(), module_asset()}));
-    lupanic_if_failed(init_modules());
-    Meta::register_AssetTest_types();
+    Module* const g_asset_modules[] = { module_variant_utils(), module_vfs(), module_asset() };
 
-    String native_test_directory = create_native_test_directory();
+    class AssetTestEnvironment : public Test::TestEnvironment
     {
-        auto file_system = VFS::new_native_file_system(native_test_directory.c_str());
-        lupanic_if_failed(file_system);
-        lupanic_if_failed(VFS::mount(file_system.get(), TEST_MOUNT_PATH));
-    }
+    public:
+        String native_dir;
 
-    register_test_asset_type();
+        const c8* get_name() const override { return "AssetTestEnvironment"; }
+
+        void set_up() override
+        {
+            Meta::register_AssetTest_types();
+            native_dir = create_native_test_directory();
+            auto file_system = VFS::new_native_file_system(native_dir.c_str());
+            lurequire_ok(file_system);
+            lurequire_ok(VFS::mount(file_system.get(), TEST_MOUNT_PATH));
+            register_test_asset_type();
+        }
+
+        void tear_down() override
+        {
+            remove_test_file("/AssetTest/RoundTrip.asset.meta");
+            remove_test_file("/AssetTest/Legacy.asset.meta");
+            auto _ = VFS::unmount(TEST_MOUNT_PATH);
+            if(!native_dir.empty())
+            {
+                auto _d = delete_file(native_dir.c_str());
+                native_dir.clear();
+                native_dir.shrink_to_fit();
+            }
+            g_probe = CallbackProbe();
+            g_blocking_probe = BlockingLoadProbe();
+        }
+    };
+
+    LUNA_TEST_ENVIRONMENT(AssetTestEnvironment);
+
+    Test::RunConfig make_asset_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "AssetTest";
+        config.modules = { g_asset_modules, sizeof(g_asset_modules) / sizeof(g_asset_modules[0]) };
+        return config;
+    }
+}
+
+LUNA_TEST(Asset, LifecycleAndCompatibility)
+{
     data_unit_lifecycle_test();
     shared_data_and_error_test();
     failed_force_reload_test();
     concurrent_data_unit_test();
     asset_file_lifecycle_test();
     metadata_compatibility_test();
-
-    remove_test_file("/AssetTest/RoundTrip.asset.meta");
-    remove_test_file("/AssetTest/Legacy.asset.meta");
-    lupanic_if_failed(VFS::unmount(TEST_MOUNT_PATH));
-    lupanic_if_failed(delete_file(native_test_directory.c_str()));
-    g_probe = CallbackProbe();
-    g_blocking_probe = BlockingLoadProbe();
-    Luna::close();
-    return 0;
 }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_asset_run_config())

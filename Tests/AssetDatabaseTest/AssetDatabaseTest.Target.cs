@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class AssetDatabaseTestTargetRules : TargetRules
 {
@@ -9,9 +9,10 @@ public sealed class AssetDatabaseTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit");
         Headers("Source/*.hpp");
         MetaHeaders("Source/TestTypes.hpp");
         Sources("Source/*.cpp");
-        DependsOn("Runtime", "VariantUtils", "VFS", "Asset", "Pak");
+        DependsOn("Runtime", "VariantUtils", "VFS", "Asset", "Pak", "Test");
     }
 }

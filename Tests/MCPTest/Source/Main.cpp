@@ -13,12 +13,13 @@
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/VariantUtils/JSON.hpp>
+#include <Luna/Test/Main.hpp>
 
 using namespace Luna;
 using namespace Luna::Frontend;
 using namespace Luna::MCP;
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
 void stdio_test(IMCPServer* server);
 void stdio_legacy_test(IMCPServer* server);
@@ -921,27 +922,44 @@ namespace
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(init());
-    lupanic_if_failed(add_modules({module_mcp()}));
-    lupanic_if_failed(init_modules());
-    server_descriptor_test();
-    legacy_protocol_test();
-    message_processor_isolation_test();
+    Module* const g_mcp_modules[] = { module_mcp() };
+
+    Test::RunConfig make_mcp_run_config()
     {
-        Fixture fixture = make_fixture();
-        tool_registry_test(fixture);
-        discovery_test(fixture);
-        tools_list_test(fixture);
-        tool_call_test(fixture);
-        protocol_error_test(fixture);
-        strict_json_test(fixture);
-        unavailable_mapping_test(fixture);
-        lupanic_if_failed(fixture.server->set_tool(make_http_header_tool()));
-        streamable_http_test(fixture.server);
-        stdio_test(fixture.server);
+        Test::RunConfig config;
+        config.suite_name = "MCPTest";
+        config.modules = { g_mcp_modules, sizeof(g_mcp_modules) / sizeof(g_mcp_modules[0]) };
+        return config;
     }
-    close();
-    return 0;
 }
+
+LUNA_TEST(MCP, ServerDescriptor) { server_descriptor_test(); }
+LUNA_TEST(MCP, LegacyProtocol) { legacy_protocol_test(); }
+LUNA_TEST(MCP, MessageProcessorIsolation) { message_processor_isolation_test(); }
+LUNA_TEST(MCP, RegistryListCallAndErrors)
+{
+    Fixture f = make_fixture();
+    tool_registry_test(f);
+    discovery_test(f);
+    tools_list_test(f);
+    tool_call_test(f);
+    protocol_error_test(f);
+}
+LUNA_TEST(MCP, StrictJson) { Fixture f = make_fixture(); strict_json_test(f); }
+LUNA_TEST(MCP, UnavailableMapping) { Fixture f = make_fixture(); unavailable_mapping_test(f); }
+LUNA_TEST(MCP, StreamableHTTP)
+{
+    Fixture f = make_fixture();
+    lurequire_ok(f.server->set_tool(make_http_header_tool()));
+    streamable_http_test(f.server);
+}
+LUNA_TEST(MCP, StdIO)
+{
+    Fixture f = make_fixture();
+    lurequire_ok(f.server->set_tool(make_http_header_tool()));
+    stdio_test(f.server);
+}
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_mcp_run_config())

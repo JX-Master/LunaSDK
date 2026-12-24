@@ -12,11 +12,25 @@
 #include <Luna/ECS/ECS.hpp>
 #include <Luna/ECS/World.hpp>
 #include <Luna/Runtime/Math/Vector.hpp>
+#include <Luna/Test/Main.hpp>
 #include "Position.hpp"
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
-void ecs_test()
+namespace
+{
+    Luna::Module* const g_modules[] = { Luna::module_job_system(), Luna::module_ecs() };
+
+    Luna::Test::RunConfig make_run_config()
+    {
+        Luna::Test::RunConfig config;
+        config.suite_name = "ECSTest";
+        config.modules = { g_modules, sizeof(g_modules) / sizeof(g_modules[0]) };
+        return config;
+    }
+}
+
+LUNA_TEST(ECS, Basic)
 {
     using namespace Luna;
     using namespace Luna::ECS;
@@ -106,12 +120,4 @@ void ecs_test()
     }
 }
 
-int main()
-{
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(Luna::add_modules({Luna::module_job_system(), Luna::module_ecs()}));
-    lupanic_if_failed(Luna::init_modules());
-    ecs_test();
-    Luna::close();
-    return 0;
-}
+LUNA_TEST_MAIN_WITH_CONFIG(make_run_config())

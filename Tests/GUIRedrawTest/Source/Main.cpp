@@ -10,10 +10,11 @@
 #include <Luna/GUI/GUI.hpp>
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/Runtime.hpp>
+#include <Luna/Test/Main.hpp>
 #include <cstdio>
 
 using namespace Luna;
-#define CHECK(condition) do { if(!(condition)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); return false; } } while(false)
+#define CHECK(condition) do { if(!luexpect(condition)) return false; } while(false)
 
 namespace
 {
@@ -278,14 +279,24 @@ namespace
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({GUI::module_gui()}));
-    lupanic_if_failed(init_modules());
-    bool passed = aggregation() && callbacks_and_invalidation() && input_batches() &&
-        timing(false) && timing(true) && state_lifetimes();
-    std::printf("GUI redraw requests, invalidation, input batches, timing and state lifetimes: %s\n", passed ? "PASS" : "FAIL");
-    Luna::close();
-    return passed ? 0 : 1;
+    Module* const g_gui_redraw_modules[] = { GUI::module_gui() };
+
+    Test::RunConfig make_gui_redraw_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "GUIRedrawTest";
+        config.modules = { g_gui_redraw_modules, sizeof(g_gui_redraw_modules) / sizeof(g_gui_redraw_modules[0]) };
+        return config;
+    }
 }
+
+LUNA_TEST(GUIRedraw, Aggregation) { luexpect_true(aggregation()); }
+LUNA_TEST(GUIRedraw, CallbacksAndInvalidation) { luexpect_true(callbacks_and_invalidation()); }
+LUNA_TEST(GUIRedraw, InputBatches) { luexpect_true(input_batches()); }
+LUNA_TEST(GUIRedraw, TimingFalse) { luexpect_true(timing(false)); }
+LUNA_TEST(GUIRedraw, TimingTrue) { luexpect_true(timing(true)); }
+LUNA_TEST(GUIRedraw, StateLifetimes) { luexpect_true(state_lifetimes()); }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_gui_redraw_run_config())

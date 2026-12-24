@@ -17,11 +17,12 @@
 #include <Luna/VFS/VFS.hpp>
 #include <Luna/VFS/NativeFileSystem.hpp>
 #include <Luna/VariantUtils/JSON.hpp>
+#include <Luna/Test/Main.hpp>
 #include <cstring>
 
 using namespace Luna;
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
 namespace
 {
@@ -595,27 +596,35 @@ namespace
 
 void working_directory_test();
 
-int main()
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({
+    Module* const g_game_gui_editor_service_modules[] = {
         GameGUI::module_game_gui(),
         Frontend::module_frontend()
-    }));
-    lupanic_if_failed(init_modules());
+    };
+
+    Test::RunConfig make_game_gui_editor_service_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "GameGUIEditorServiceTest";
+        config.modules = { g_game_gui_editor_service_modules, sizeof(g_game_gui_editor_service_modules) / sizeof(g_game_gui_editor_service_modules[0]) };
+        return config;
+    }
+}
+
+LUNA_TEST(GameGUIEditorService, WorkingDirectory)
+{
     working_directory_test();
-    const c8* current_dir = get_current_dir();
-    Path fixture(current_dir);
-    release_current_dir(current_dir);
-    c8 name[GUID_STRING_LENGTH + 1] = {};
-    auto fixture_id = new_uuid_v4();
-    lupanic_if_failed(fixture_id);
-    lupanic_if_failed(encode_guid(fixture_id.get(), name, GUID_STRING_LENGTH));
-    fixture.push_back(name);
-    lupanic_if_failed(create_dir(fixture.encode().c_str()));
+}
+
+LUNA_TEST(GameGUIEditorService, ServiceOperations)
+{
+    Test::ScopedTempDir temp("GameGUIEditorServiceTest");
+    lurequire_true(temp.valid());
+    Path fixture = temp.path();
     {
         auto service_result = GameGUIEditor::new_service();
-        lutest(service_result.valid());
+        lurequire_ok(service_result);
         UniquePtr<GameGUIEditor::Service> service = move(service_result.get());
         Variant params(VariantType::object);
         params["native_path"] = fixture.encode().c_str();
@@ -642,7 +651,6 @@ int main()
             if(asset.valid()) lupanic_if_failed(Asset::delete_asset(asset.get()));
         }
     }
-    lupanic_if_failed(delete_file(fixture.encode().c_str()));
-    Luna::close();
-    return 0;
 }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_game_gui_editor_service_run_config())

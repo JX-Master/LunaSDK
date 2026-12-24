@@ -10,12 +10,13 @@
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/EditorGUI/EditorGUI.hpp>
+#include <Luna/Test/Main.hpp>
 #include <cmath>
 #include <cstdio>
 
 using namespace Luna;
 
-#define CHECK(condition) do { if(!(condition)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); return false; } } while(false)
+#define CHECK(condition) do { if(!luexpect(condition)) return false; } while(false)
 
 namespace
 {
@@ -576,34 +577,31 @@ namespace
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({EditorGUI::module_editor_gui()}));
-    lupanic_if_failed(init_modules());
-    struct Test { const char* name; bool(*run)(); };
-    const Test tests[] = {
-        {"bounded animations after idle", transitions},
-        {"request-driven updates to idle", request_driven_updates},
-        {"caret and tooltip deadlines", caret_and_tooltip},
-        {"dynamic scrollbar deadlines", scroll_deadlines},
-        {"disclosure and tab content", tree_and_tabs},
-        {"menu activation and build-time queries", menus},
-        {"menu switching and nested dismissal", menu_navigation},
-        {"combo selection and dismissal", combo},
-        {"popup and color picker dismissal", popup_and_color},
-        {"stationary pointer samples", stationary_pointer},
-        {"scalar text editing", scalar_editing},
-        {"virtual row coverage", virtual_rows},
-        {"dock indicator and activation", docking}
-    };
-    usize failures = 0;
-    for(const Test& test : tests)
+    Module* const g_editor_gui_redraw_modules[] = { EditorGUI::module_editor_gui() };
+
+    Test::RunConfig make_editor_gui_redraw_run_config()
     {
-        bool passed = test.run();
-        std::printf("%s %s\n", passed ? "PASS" : "FAIL", test.name);
-        if(!passed) ++failures;
+        Test::RunConfig config;
+        config.suite_name = "EditorGUIRedrawTest";
+        config.modules = { g_editor_gui_redraw_modules, sizeof(g_editor_gui_redraw_modules) / sizeof(g_editor_gui_redraw_modules[0]) };
+        return config;
     }
-    Luna::close();
-    return failures ? 1 : 0;
 }
+
+LUNA_TEST(EditorGUIRedraw, Transitions) { luexpect_true(transitions()); }
+LUNA_TEST(EditorGUIRedraw, RequestDrivenUpdates) { luexpect_true(request_driven_updates()); }
+LUNA_TEST(EditorGUIRedraw, CaretAndTooltip) { luexpect_true(caret_and_tooltip()); }
+LUNA_TEST(EditorGUIRedraw, ScrollDeadlines) { luexpect_true(scroll_deadlines()); }
+LUNA_TEST(EditorGUIRedraw, TreeAndTabs) { luexpect_true(tree_and_tabs()); }
+LUNA_TEST(EditorGUIRedraw, Menus) { luexpect_true(menus()); }
+LUNA_TEST(EditorGUIRedraw, MenuNavigation) { luexpect_true(menu_navigation()); }
+LUNA_TEST(EditorGUIRedraw, Combo) { luexpect_true(combo()); }
+LUNA_TEST(EditorGUIRedraw, PopupAndColor) { luexpect_true(popup_and_color()); }
+LUNA_TEST(EditorGUIRedraw, StationaryPointer) { luexpect_true(stationary_pointer()); }
+LUNA_TEST(EditorGUIRedraw, ScalarEditing) { luexpect_true(scalar_editing()); }
+LUNA_TEST(EditorGUIRedraw, VirtualRows) { luexpect_true(virtual_rows()); }
+LUNA_TEST(EditorGUIRedraw, Docking) { luexpect_true(docking()); }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_editor_gui_redraw_run_config())

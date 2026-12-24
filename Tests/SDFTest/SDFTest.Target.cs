@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class SDFTestTargetRules : TargetRules
 {
@@ -8,7 +8,8 @@ public sealed class SDFTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit", "gpu");
         Sources("Source/**.cpp");
-        DependsOn("Runtime", "RHI", "SDF");
+        DependsOn("Runtime", "RHI", "SDF", "Test");
     }
 }

@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class RuntimeTestTargetRules : TargetRules
 {
@@ -11,8 +11,9 @@ public sealed class RuntimeTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit");
         Headers("Source/*.hpp");
         Sources("Source/*.cpp");
-        DependsOn("Runtime");
+        DependsOn("Runtime", "Test");
     }
 }

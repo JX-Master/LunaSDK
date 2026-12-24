@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class GameGUITestTargetRules : TargetRules
 {
@@ -11,7 +11,8 @@ public sealed class GameGUITestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit", "gui");
         Sources("Source/**.cpp");
-        DependsOn("Runtime", "GameGUI");
+        DependsOn("Runtime", "GameGUI", "Test");
     }
 }

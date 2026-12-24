@@ -20,6 +20,7 @@
 #include <Luna/VFS/VFS.hpp>
 #include <cstdio>
 #include "AssetDatabaseTest.meta.generated.hpp"
+#include <Luna/Test/Main.hpp>
 
 using namespace Luna;
 using namespace Luna::Asset;
@@ -386,11 +387,11 @@ static void pak_round_trip(const c8* native_directory)
     puts("Pak database persistence, flush ordering and mount relocation passed.");
 }
 
-int main()
+LUNA_TEST_EX(AssetDatabase, LifecycleAndPersistence, { .runtime_policy = ::Luna::Test::RuntimePolicy::manual })
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({module_asset()}));
-    lupanic_if_failed(init_modules());
+    lurequire_ok(Luna::init());
+    lurequire_ok(add_modules({module_asset()}));
+    lurequire_ok(init_modules());
     Meta::register_AssetDatabaseTest_types();
     AssetLoaderDesc loader;
     loader.name = "DatabaseTest.Loader";
@@ -398,41 +399,40 @@ int main()
     { return ObjRef(new_object<DatabaseTestData>()); };
     register_asset_loader(loader);
     register_asset_type({Name("DatabaseTest.Type"), loader.name});
-    c8 guid[GUID_STRING_LENGTH + 1]{};
-    lupanic_if_failed(encode_guid(must(new_uuid_v4()), guid, GUID_STRING_LENGTH));
-    String directory("AssetDatabaseTest-");
-    directory.append(guid);
-    lupanic_if_failed(Luna::create_dir(directory.c_str()));
     {
-        auto storage = new_object<CountingFileSystem>();
-        storage->storage = must(VFS::new_native_file_system(directory.c_str()));
-        lupanic_if_failed(VFS::mount(storage, "/DatabaseTest"));
-        discovery_and_reload(storage);
-        maintenance_and_failures(storage);
-        conflicts_and_conversion(storage);
-        pak_round_trip(directory.c_str());
-        // Metadata shutdown flushes registered dirty databases before VFS shutdown.
-        Path closing_root("/DatabaseTest/closing");
-        lupanic_if_failed(VFS::create_dir(closing_root));
-        auto closing = must(create_file_database(closing_root));
-        lupanic_if_failed(register_asset_database(closing));
-        must(new_asset(child(closing_root, "SavedAtClose"), "DatabaseTest.Type"));
-        Asset::close();
-        auto reopened = must(open_file_database(closing_root));
-        must(reopened->read_record("SavedAtClose"));
-        remove_tree("/DatabaseTest/discovery");
-        remove_tree("/DatabaseTest/writable");
-        remove_tree("/DatabaseTest/loose");
-        remove_tree("/DatabaseTest/owner");
-        remove_tree("/DatabaseTest/conflict");
-        remove_tree("/DatabaseTest/convert");
-        remove_tree("/DatabaseTest/exported");
-        remove_tree(closing_root);
-        lupanic_if_failed(VFS::delete_file("/DatabaseTest/game.pak"));
-        lupanic_if_failed(VFS::unmount("/DatabaseTest"));
+        Test::ScopedTempDir temp("AssetDatabaseTest");
+        lurequire_true(temp.valid());
+        const c8* directory = temp.c_str();
+        {
+            auto storage = new_object<CountingFileSystem>();
+            storage->storage = must(VFS::new_native_file_system(directory));
+            lurequire_ok(VFS::mount(storage, "/DatabaseTest"));
+            discovery_and_reload(storage);
+            maintenance_and_failures(storage);
+            conflicts_and_conversion(storage);
+            pak_round_trip(directory);
+            // Metadata shutdown flushes registered dirty databases before VFS shutdown.
+            Path closing_root("/DatabaseTest/closing");
+            lurequire_ok(VFS::create_dir(closing_root));
+            auto closing = must(create_file_database(closing_root));
+            lurequire_ok(register_asset_database(closing));
+            must(new_asset(child(closing_root, "SavedAtClose"), "DatabaseTest.Type"));
+            Asset::close();
+            auto reopened = must(open_file_database(closing_root));
+            must(reopened->read_record("SavedAtClose"));
+            remove_tree("/DatabaseTest/discovery");
+            remove_tree("/DatabaseTest/writable");
+            remove_tree("/DatabaseTest/loose");
+            remove_tree("/DatabaseTest/owner");
+            remove_tree("/DatabaseTest/conflict");
+            remove_tree("/DatabaseTest/convert");
+            remove_tree("/DatabaseTest/exported");
+            remove_tree(closing_root);
+            lurequire_ok(VFS::delete_file("/DatabaseTest/game.pak"));
+            lurequire_ok(VFS::unmount("/DatabaseTest"));
+        }
     }
-    lupanic_if_failed(Luna::delete_file(directory.c_str()));
     Luna::close();
-    puts("AssetDatabaseTest passed.");
-    return 0;
 }
+
+LUNA_TEST_MAIN()

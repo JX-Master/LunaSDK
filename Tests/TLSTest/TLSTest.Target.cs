@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class TLSTestTargetRules : TargetRules
 {
@@ -7,8 +7,9 @@ public sealed class TLSTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit", "network");
         Headers("../Shared/TLSFixtures.hpp");
         Sources("Source/*.cpp");
-        DependsOn("Runtime", "TLS");
+        DependsOn("Runtime", "TLS", "Test");
     }
 }

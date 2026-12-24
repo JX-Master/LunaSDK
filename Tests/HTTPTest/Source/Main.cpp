@@ -14,13 +14,14 @@
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Thread.hpp>
+#include <Luna/Test/Main.hpp>
 #include <stdio.h>
 #include <string.h>
 
 using namespace Luna;
 using namespace Luna::HTTP;
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
 namespace
 {
@@ -529,18 +530,25 @@ namespace
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(init());
-    lupanic_if_failed(add_modules({module_http()}));
-    lupanic_if_failed(init_modules());
-    argument_validation_test();
-    wake_test();
-    message_and_pipeline_test();
-    expect_continue_test();
-    protocol_error_test();
-    resource_limit_test();
-    response_error_and_close_test();
-    close();
-    return 0;
+    Module* const g_http_modules[] = { module_http() };
+
+    Test::RunConfig make_http_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "HTTPTest";
+        config.modules = { g_http_modules, sizeof(g_http_modules) / sizeof(g_http_modules[0]) };
+        return config;
+    }
 }
+
+LUNA_TEST(HTTP, ArgumentValidation) { argument_validation_test(); }
+LUNA_TEST(HTTP, Wake) { wake_test(); }
+LUNA_TEST(HTTP, MessageAndPipeline) { message_and_pipeline_test(); }
+LUNA_TEST(HTTP, ExpectContinue) { expect_continue_test(); }
+LUNA_TEST(HTTP, ProtocolError) { protocol_error_test(); }
+LUNA_TEST(HTTP, ResourceLimit) { resource_limit_test(); }
+LUNA_TEST(HTTP, ResponseErrorAndClose) { response_error_and_close_test(); }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_http_run_config())

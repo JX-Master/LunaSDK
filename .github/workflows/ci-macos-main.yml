@@ -40,10 +40,19 @@ jobs:
       - name: Build LunaBuild
         run: dotnet build LunaBuild.csproj --nologo
 
+      - name: Run LunaBuild Core tests
+        if: matrix.shared == 'shared'
+        run: dotnet run --project Tools/LunaBuild/tests/LunaBuild.Core.Tests/LunaBuild.Core.Tests.csproj
+
       - name: Build debug
         run: |
           if [ "${{ matrix.shared }}" = "shared" ]; then linkage="--shared"; else linkage="--static"; fi
           dotnet run --project LunaBuild.csproj -- build --all --mode Debug --platform MacOS --arch ${{ matrix.arch }} --rhi Metal "$linkage"
+
+      - name: Test debug
+        run: |
+          if [ "${{ matrix.shared }}" = "shared" ]; then linkage="--shared"; else linkage="--static"; fi
+          dotnet run --project LunaBuild.csproj -- test --exclude-tag gpu,window --mode Debug --platform MacOS --arch ${{ matrix.arch }} --rhi Metal "$linkage" --junit ./build/LunaBuild/test-results-debug.xml
 
       - name: Install debug
         run: |
@@ -54,6 +63,11 @@ jobs:
         run: |
           if [ "${{ matrix.shared }}" = "shared" ]; then linkage="--shared"; else linkage="--static"; fi
           dotnet run --project LunaBuild.csproj -- build --all --mode Release --platform MacOS --arch ${{ matrix.arch }} --rhi Metal "$linkage"
+
+      - name: Test release
+        run: |
+          if [ "${{ matrix.shared }}" = "shared" ]; then linkage="--shared"; else linkage="--static"; fi
+          dotnet run --project LunaBuild.csproj -- test --exclude-tag gpu,window --mode Release --platform MacOS --arch ${{ matrix.arch }} --rhi Metal "$linkage" --junit ./build/LunaBuild/test-results-release.xml
 
       - name: Install release
         run: |
@@ -71,3 +85,11 @@ jobs:
         with:
           name: ${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.shared }}-release
           path: ./install/${{ matrix.arch }}-release
+
+      - name: Collect test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.shared }}-test-reports
+          path: ./build/LunaBuild/test-results-*.xml
+          if-no-files-found: ignore

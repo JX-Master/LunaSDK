@@ -13,14 +13,14 @@
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Thread.hpp>
 #include <Luna/Runtime/Time.hpp>
-#include <Luna/Window/AppMain.hpp>
+#include <Luna/Test/WindowMain.hpp>
 #include <Luna/Window/Event.hpp>
 #include <cstdio>
 
 using namespace Luna;
 using namespace Luna::WindowEventTest;
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
 namespace
 {
@@ -187,17 +187,17 @@ namespace
     }
 }
 
-int luna_main(int, const char*[])
+LUNA_TEST_EX(WindowEvent, LifecycleAndDispatch, { .tags = "window", .runtime_policy = ::Luna::Test::RuntimePolicy::manual })
 {
-    lupanic_if_failed(Luna::init());
+    lurequire_ok(Luna::init());
     Meta::register_WindowEventTest_types();
     {
         auto event = new_object<TestEvent>();
-        lutest(Window::post_event(event.object()).errcode() == E_BAD_CALLING_TIME);
-        lutest(Window::process_events(0).errcode() == E_BAD_CALLING_TIME);
+        luexpect_status(Window::post_event(event.object()), E_BAD_CALLING_TIME);
+        luexpect_status(Window::process_events(0), E_BAD_CALLING_TIME);
     }
-    lupanic_if_failed(add_modules({module_window()}));
-    lupanic_if_failed(init_modules());
+    lurequire_ok(add_modules({module_window()}));
+    lurequire_ok(init_modules());
     run_tests();
 
     // Unread native envelopes must be released before Runtime destroys type/allocator state.
@@ -205,10 +205,10 @@ int luna_main(int, const char*[])
     {
         auto event = new_object<TestEvent>();
         event->destroyed = &g_destroyed;
-        lupanic_if_failed(Window::post_event(event.object()));
+        lurequire_ok(Window::post_event(event.object()));
     }
     Luna::close();
-    lutest(g_destroyed == destroyed_before + 1);
-    std::puts("WindowEventTest: all tests passed.");
-    return 0;
+    luexpect_eq((u32)g_destroyed, destroyed_before + 1);
 }
+
+LUNA_WINDOW_TEST_MAIN()

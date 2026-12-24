@@ -14,6 +14,7 @@
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Module.hpp>
 #include <Luna/Runtime/Guid.hpp>
+#include <Luna/Test/Main.hpp>
 #include <cstdio>
 
 using namespace Luna;
@@ -28,12 +29,7 @@ static _Ty must(R<_Ty> result)
 template <typename _Ty>
 static void expect_error(R<_Ty> result, ResultCode code)
 {
-    luassert_always(failed(result));
-    if(unwrap_errcode(result.errcode()) != code)
-    {
-        printf("Unexpected error: %s\n", explain(result.errcode()));
-        luassert_always(false);
-    }
+    luexpect_err(result, code);
 }
 
 static bool equal_bytes(const Vector<byte_t>& left, const Vector<byte_t>& right)
@@ -604,32 +600,41 @@ static void shutdown_test(const c8* directory)
     printf("Shutdown persistence, alias deduplication and caller ownership passed.\n");
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_modules({module_vfs()}));
-    lupanic_if_failed(init_modules());
-    Meta::register_VFSPakTest_types();
+    Module* const g_vfs_pak_modules[] = { module_vfs() };
+
+    void register_vfs_pak_types()
     {
-        c8 guid[GUID_STRING_LENGTH + 1]{};
-        lupanic_if_failed(encode_guid(must(new_uuid_v4()), guid, GUID_STRING_LENGTH));
-        String directory("VFSPakTest-");
-        directory.append(guid);
-        lupanic_if_failed(Luna::create_dir(directory.c_str()));
-        native_mount_test(directory.c_str());
-        storage_failure_test();
-        routing_and_flush_all_test();
-        cross_mount_test(directory.c_str());
-        instance_lifetime_test();
-        direct_pak_test();
-#if !defined(LUNA_PLATFORM_WINDOWS)
-        native_retry_test(directory.c_str());
-#endif
-        shutdown_test(directory.c_str());
-        luassert_always(temporary_outputs(directory.c_str()).empty());
-        lupanic_if_failed(Luna::delete_file(directory.c_str()));
+        Meta::register_VFSPakTest_types();
     }
-    Luna::close();
-    printf("VFSPakTest passed.\n");
-    return 0;
+
+    Test::RunConfig make_vfs_pak_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "VFSPakTest";
+        config.modules = { g_vfs_pak_modules, sizeof(g_vfs_pak_modules) / sizeof(g_vfs_pak_modules[0]) };
+        config.after_runtime_init = &register_vfs_pak_types;
+        return config;
+    }
 }
+
+LUNA_TEST(VFSPak, Integration)
+{
+    Test::ScopedTempDir temp("VFSPakTest");
+    lurequire_true(temp.valid());
+    const c8* directory = temp.c_str();
+    native_mount_test(directory);
+    storage_failure_test();
+    routing_and_flush_all_test();
+    cross_mount_test(directory);
+    instance_lifetime_test();
+    direct_pak_test();
+#if !defined(LUNA_PLATFORM_WINDOWS)
+    native_retry_test(directory);
+#endif
+    shutdown_test(directory);
+    luexpect_true(temporary_outputs(directory).empty());
+}
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_vfs_pak_run_config())

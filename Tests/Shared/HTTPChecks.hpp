@@ -12,10 +12,11 @@
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Thread.hpp>
 #include <Luna/Runtime/Time.hpp>
+#include <Luna/Test/Test.hpp>
 #include <stdio.h>
 #include <stdlib.h>
 
-#define check(expr) do { if(!(expr)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); return false; } } while(0)
+#define check(expr) do { if(!luexpect(expr)) return false; } while(0)
 
 namespace HTTPChecks
 {

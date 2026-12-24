@@ -10,13 +10,14 @@
 #include <Luna/Runtime/Runtime.hpp>
 #include <Luna/Runtime/Time.hpp>
 #include <Luna/TLSNetwork/TLSNetwork.hpp>
+#include <Luna/Test/Main.hpp>
 #include "../../Shared/TLSFixtures.hpp"
 
 using namespace Luna;
 using namespace Luna::Network;
 using namespace Fixtures;
 
-#define check(expr) do { if(!(expr)) { fprintf(stderr, "TLSNetworkTest failed at line %d: %s\n", __LINE__, #expr); _Exit(1); } } while(0)
+#define check(expr) luexpect_true(expr)
 
 static SocketAddress loopback(AddressFamily family)
 {
@@ -345,18 +346,27 @@ static void test_failures()
     }
 }
 
-int main()
+namespace
 {
-    lupanic_if_failed(Luna::init());
-    lupanic_if_failed(add_module(TLSNetwork::module_tls_network()));
-    lupanic_if_failed(init_modules());
-    check(is_module_initialized(TLS::module_tls()) && is_module_initialized(module_network()));
-    test_session(AddressFamily::ipv4, TLS::Version::tls_1_2, false);
-    test_session(AddressFamily::ipv4, TLS::Version::tls_1_3, true);
-    test_session(AddressFamily::ipv6, TLS::Version::tls_1_2, true);
-    test_session(AddressFamily::ipv6, TLS::Version::tls_1_3, false);
-    test_failures();
-    Luna::close();
-    printf("TLSNetworkTest passed.\n");
-    return 0;
+    Module* const g_tls_net_modules[] = { TLSNetwork::module_tls_network() };
+
+    Test::RunConfig make_tls_net_run_config()
+    {
+        Test::RunConfig config;
+        config.suite_name = "TLSNetworkTest";
+        config.modules = { g_tls_net_modules, sizeof(g_tls_net_modules) / sizeof(g_tls_net_modules[0]) };
+        return config;
+    }
 }
+
+LUNA_TEST(TLSNetwork, DependenciesInitialized)
+{
+    luexpect_true(is_module_initialized(TLS::module_tls()) && is_module_initialized(module_network()));
+}
+LUNA_TEST(TLSNetwork, IPv4TLS12) { test_session(AddressFamily::ipv4, TLS::Version::tls_1_2, false); }
+LUNA_TEST(TLSNetwork, IPv4TLS13) { test_session(AddressFamily::ipv4, TLS::Version::tls_1_3, true); }
+LUNA_TEST(TLSNetwork, IPv6TLS12) { test_session(AddressFamily::ipv6, TLS::Version::tls_1_2, true); }
+LUNA_TEST(TLSNetwork, IPv6TLS13) { test_session(AddressFamily::ipv6, TLS::Version::tls_1_3, false); }
+LUNA_TEST(TLSNetwork, Failures) { test_failures(); }
+
+LUNA_TEST_MAIN_WITH_CONFIG(make_tls_net_run_config())

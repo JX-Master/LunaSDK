@@ -70,6 +70,11 @@ namespace Luna
         (void)src;
         lupanic_msg("Type does not support move assignment.");
     }
+
+    LUNA_RUNTIME_API structure_copy_ctor_t* get_unsupported_copy_ctor() { return unsupported_copy_ctor; }
+    LUNA_RUNTIME_API structure_move_ctor_t* get_unsupported_move_ctor() { return unsupported_move_ctor; }
+    LUNA_RUNTIME_API structure_copy_assign_t* get_unsupported_copy_assign() { return unsupported_copy_assign; }
+    LUNA_RUNTIME_API structure_move_assign_t* get_unsupported_move_assign() { return unsupported_move_assign; }
     static typeinfo_t g_boolean_type;
     static typeinfo_t g_typeinfo_type;
 

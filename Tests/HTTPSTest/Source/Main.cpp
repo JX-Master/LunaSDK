@@ -286,22 +286,38 @@ static bool interop_server()
     return false;
 }
 
-int main(int argc, char** argv)
+namespace
 {
-    lupanic_if_failed(init());
-    lupanic_if_failed(add_modules({HTTPS::module_https()}));
-    lupanic_if_failed(init_modules());
-    bool passed;
-    if(argc == 2 && !strcmp(argv[1], "--server")) passed = interop_server();
-    else if(argc == 4 && !strcmp(argv[1], "--client")) passed = interop_client((u16)atoi(argv[2]), argv[3]);
-    else
+    Module* const g_https_modules[] = { HTTPS::module_https() };
+
+    Test::RunConfig make_https_run_config()
     {
-        passed = loopback_test(false, true, "service.test", "http/1.1") &&
-            loopback_test(false, false, "127.0.0.1", nullptr) &&
-            loopback_test(true, true, "::1", "http/1.1") &&
-            loopback_test(true, false, "::1", nullptr) && identity_test() && authentication_test();
-        if(passed) puts("HTTPS tests passed.");
+        Test::RunConfig config;
+        config.suite_name = "HTTPSTest";
+        config.modules = { g_https_modules, sizeof(g_https_modules) / sizeof(g_https_modules[0]) };
+        return config;
     }
-    Luna::close();
-    return passed ? 0 : 1;
+}
+
+LUNA_TEST(HTTPS, LoopbackIPv4MutualHTTP11) { luexpect_true(loopback_test(false, true, "service.test", "http/1.1")); }
+LUNA_TEST(HTTPS, LoopbackIPv4ServerOnly) { luexpect_true(loopback_test(false, false, "127.0.0.1", nullptr)); }
+LUNA_TEST(HTTPS, LoopbackIPv6MutualHTTP11) { luexpect_true(loopback_test(true, true, "::1", "http/1.1")); }
+LUNA_TEST(HTTPS, LoopbackIPv6ServerOnly) { luexpect_true(loopback_test(true, false, "::1", nullptr)); }
+LUNA_TEST(HTTPS, Identity) { luexpect_true(identity_test()); }
+LUNA_TEST(HTTPS, Authentication) { luexpect_true(authentication_test()); }
+
+int main(int argc, const char** argv)
+{
+    if((argc == 2 && !strcmp(argv[1], "--server")) || (argc == 4 && !strcmp(argv[1], "--client")))
+    {
+        lupanic_if_failed(init());
+        lupanic_if_failed(add_modules({HTTPS::module_https()}));
+        lupanic_if_failed(init_modules());
+        bool passed = argc == 2
+            ? interop_server()
+            : interop_client((u16)atoi(argv[2]), argv[3]);
+        Luna::close();
+        return passed ? 0 : 1;
+    }
+    return Test::run_tests(argc, argv, make_https_run_config());
 }

@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class ZipTestTargetRules : TargetRules
 {
@@ -7,9 +7,10 @@ public sealed class ZipTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit");
         Headers("Source/*.hpp");
         MetaHeaders("Source/TestStream.hpp");
         Sources("Source/*.cpp");
-        DependsOn("Runtime", "Zip");
+        DependsOn("Runtime", "Zip", "Test");
     }
 }

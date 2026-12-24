@@ -12,6 +12,7 @@
 #include <Luna/Runtime/Error.hpp>
 #include <Luna/Runtime/String.hpp>
 #include <Luna/VariantUtils/JSON.hpp>
+#include <Luna/Test/Test.hpp>
 
 #ifdef LUNA_PLATFORM_WINDOWS
 #include <Luna/Runtime/Platform/Windows/MiniWin.hpp>
@@ -22,7 +23,7 @@
 using namespace Luna;
 using namespace Luna::MCP;
 
-#define lutest luassert_always
+#define lutest luexpect_true
 
 namespace
 {

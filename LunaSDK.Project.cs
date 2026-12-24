@@ -9,6 +9,7 @@ public sealed class LunaSDKProjectRules : ProjectRules
             "Modules",
             "Programs",
             "Tests",
+            "Examples",
             "Tools/CPPSL",
             "Tools/LunaMetaTool");
     }

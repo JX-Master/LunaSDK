@@ -1,4 +1,4 @@
-namespace LunaBuild.Core.Targets;
+﻿namespace LunaBuild.Core.Targets;
 
 public sealed class MakeSystemTestTargetRules : TargetRules
 {
@@ -11,9 +11,10 @@ public sealed class MakeSystemTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
+        Tags("unit");
         Headers("*.hpp");
         MetaHeaders("WriteFileCommand.hpp");
         Sources("Main.cpp");
-        DependsOn("Runtime", "MakeSystem");
+        DependsOn("Runtime", "MakeSystem", "Test");
     }
 }
