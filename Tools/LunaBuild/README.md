@@ -5,7 +5,7 @@ LunaBuild is the C# front-end for LunaSDK builds.
 The build front-end and back-end are separated in C#:
 
 - `LunaBuild.Core` owns workspace discovery, build sessions, project import and configuration, target rule loading, build options, and build graph data.
-- `LunaBuild.Cli` exposes `inspect`, `generate`, `build`, `clean`, `install`, `run`, and `package`.
+- `LunaBuild.Cli` exposes `inspect`, `generate`, `build`, `clean`, `install`, `run`, `test`, and `package`.
 - `build` passes the in-memory `BuildGraph` object directly to the C# MakeSystem backend.
 - `generate` writes a LunaRules debug dump by default. JSON output is still available for inspection with `--format json`; IDE/project files are available with `--format compile_commands`, `--format vs2022`, `--format vscode`, and `--format xcode`.
 
@@ -51,6 +51,9 @@ dotnet run --project LunaBuild.csproj -- build --root . --category Tests
 dotnet run --project LunaBuild.csproj -- build --root . --all --mode Release --api-validation --memory-profiler
 dotnet run --project LunaBuild.csproj -- run --root . --target RuntimeTest
 dotnet run --project LunaBuild.csproj -- run RuntimeTest -- --list
+dotnet run --project LunaBuild.csproj -- test --tag unit --jobs 4 --junit build/LunaBuild/test-report.xml
+dotnet run --project LunaBuild.csproj -- test --target TestSelfTest --mode Debug --shared --memory-profiler -- --check-leaks
+dotnet run --project LunaBuild.csproj -- test --list --exclude-tag gpu
 dotnet run --project LunaBuild.csproj -- package MultiPlatformSample --platform Android --arch arm64-v8a --rhi Vulkan --output build/LunaBuild/AndroidPackages
 dotnet run --project LunaBuild.csproj -- package IOSPackageSmoke --platform IOS --arch arm64 --ios-codesign-identity none --output build/LunaBuild/IOSPackageSmoke.app
 dotnet run --project LunaBuild.csproj -- clean --root . --all

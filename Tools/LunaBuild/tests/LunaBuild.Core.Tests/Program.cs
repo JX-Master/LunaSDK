@@ -46,6 +46,9 @@ internal static class Program
             ("deleted implicit dependencies invalidate cached actions", DeletedImplicitDependency),
             ("examples category is excluded by default and filterable", ExamplesCategoryExcludedByDefaultAndFilterable),
             ("target tags normalize and reset across evaluations", TargetTagsNormalizeAndResetAcrossEvaluations),
+            ("GenerateTargets builds selected subset in single graph", GenerateTargetsBuildsSelectedSubsetInSingleGraph),
+            ("TestTargetSelector filters by category, kind, and tags", TestTargetSelectorFiltersByCategoryKindAndTags),
+            ("JUnitReportMerger merges XML and synthesizes crash/timeout", JUnitReportMergerMergesXmlAndSynthesizesCrashAndTimeout),
         };
 
         foreach(var test in tests)
@@ -1456,6 +1459,111 @@ internal static class Program
         var command = node.Command ?? string.Empty;
         True(command.Contains("tag=GPU", StringComparison.Ordinal), "inspect emits GPU tag");
         True(command.Contains("tag=window", StringComparison.Ordinal), "inspect emits window tag");
+    }
+
+    private static void GenerateTargetsBuildsSelectedSubsetInSingleGraph()
+    {
+        using var scope = new TestScope();
+        var root = scope.Project("GenerateTargetsSubset");
+        Write(root, "a.cpp", "int main() { return 0; }\n");
+        Write(root, "b.cpp", "int main() { return 0; }\n");
+        Write(root, "c.cpp", "int main() { return 0; }\n");
+        var workspace = new BuildWorkspace(root);
+        var options = BuildOptions.HostDefault() with { Mode = BuildMode.Debug, Platform = BuildPlatform.Windows, Architecture = "x64" };
+        var a = new TestExeTargetRules("TestA", "a.cpp", "unit").ToDefinition(workspace, options);
+        var b = new TestExeTargetRules("TestB", "b.cpp", "integration").ToDefinition(workspace, options);
+        var c = new TestExeTargetRules("TestC", "c.cpp", "unit").ToDefinition(workspace, options);
+
+        var graph = new CppTargetGraphGenerator().GenerateTargets(workspace, options, new[] { a, b, c }, new[] { "TestA", "TestC", "TestA" });
+        var allNode = graph.Nodes.Single(node => node.Id == BuildGraphIds.AllTargets);
+        Equal(allNode.Dependencies.Count, 2, "duplicate target names deduplicated");
+        True(graph.Nodes.Any(node => node.Id == BuildGraphIds.Target("TestA")), "TestA included");
+        True(graph.Nodes.Any(node => node.Id == BuildGraphIds.Target("TestC")), "TestC included");
+        True(graph.Nodes.All(node => node.Id != BuildGraphIds.Target("TestB")), "TestB excluded");
+    }
+
+    private static void TestTargetSelectorFiltersByCategoryKindAndTags()
+    {
+        using var scope = new TestScope();
+        var root = scope.Project("TestSelector");
+        Write(root, "engine.cpp", "int engine() { return 0; }\n");
+        Write(root, "helper.cpp", "int helper() { return 0; }\n");
+        Write(root, "unit.cpp", "int main() { return 0; }\n");
+        Write(root, "gpu.cpp", "int main() { return 0; }\n");
+        Write(root, "demo.cpp", "int main() { return 0; }\n");
+        var workspace = new BuildWorkspace(root);
+        var options = BuildOptions.HostDefault() with { Mode = BuildMode.Debug, Platform = BuildPlatform.Windows, Architecture = "x64" };
+        var engine = new CategorizedTargetRules("EngineLib", "engine.cpp", BuildTargetCategory.Engine).ToDefinition(workspace, options);
+        var helper = new CategorizedTargetRules("TestHelperLib", "helper.cpp", BuildTargetCategory.Tests).ToDefinition(workspace, options);
+        var unit = new TestExeTargetRules("UnitTest", "unit.cpp", "unit").ToDefinition(workspace, options);
+        var gpu = new TestExeTargetRules("GpuTest", "gpu.cpp", "unit", "gpu").ToDefinition(workspace, options);
+        var demo = new CategorizedTargetRules("DemoApp", "demo.cpp", BuildTargetCategory.Examples).ToDefinition(workspace, options);
+        var all = new[] { engine, helper, unit, gpu, demo };
+
+        var defaultSelected = TestTargetSelector.Select(all, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
+        Equal(string.Join(",", defaultSelected.Select(t => t.Name)), "GpuTest,UnitTest", "default selects only Tests executables");
+
+        var filtered = TestTargetSelector.Select(all, Array.Empty<string>(), new[] { "unit" }, new[] { "GPU" });
+        Equal(string.Join(",", filtered.Select(t => t.Name)), "UnitTest", "include and exclude tags applied case-insensitively");
+
+        var explicitTargets = TestTargetSelector.Select(all, new[] { "UnitTest", "GpuTest" }, Array.Empty<string>(), Array.Empty<string>());
+        Equal(string.Join(",", explicitTargets.Select(t => t.Name)), "GpuTest,UnitTest", "explicit targets sorted deterministically");
+    }
+
+    private static void JUnitReportMergerMergesXmlAndSynthesizesCrashAndTimeout()
+    {
+        using var scope = new TestScope();
+        var root = scope.Project("JUnitMerge");
+        var xmlPath = Path.Combine(root, "self.xml");
+        File.WriteAllText(xmlPath, """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <testsuites name="Self" tests="2" failures="0" errors="0" skipped="1" time="0.250000">
+              <testsuite name="Self" tests="2" failures="0" errors="0" skipped="1" time="0.250000">
+                <testcase classname="Math" name="Add" time="0.100000" />
+                <testcase classname="Math" name="SkipMe" time="0.150000"><skipped message="n/a" /></testcase>
+              </testsuite>
+            </testsuites>
+            """);
+
+        var crashedXmlPath = Path.Combine(root, "crashed.xml");
+        File.WriteAllText(crashedXmlPath, """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <testsuites name="Partial" tests="1" failures="0" errors="0" skipped="0" time="0.050000">
+              <testsuite name="Partial" tests="1" failures="0" errors="0" skipped="0" time="0.050000">
+                <testcase classname="Part" name="Ok" time="0.050000" />
+              </testsuite>
+            </testsuites>
+            """);
+
+        var results = new[]
+        {
+            new TargetTestExecutionResult("Self", "self.exe", true, false, 0, TimeSpan.FromMilliseconds(250), "", "", xmlPath),
+            new TargetTestExecutionResult("LegacyPass", "legacy.exe", true, false, 0, TimeSpan.FromMilliseconds(100), "ok", "", null),
+            new TargetTestExecutionResult("TimedOut", "hang.exe", false, true, -1, TimeSpan.FromSeconds(5), "", "stuck", null),
+            new TargetTestExecutionResult("Crashed", "crash.exe", false, false, unchecked((int)0xC0000005), TimeSpan.FromMilliseconds(50), "", "boom", crashedXmlPath),
+        };
+
+        var merged = JUnitReportMerger.Merge(results);
+        var mergedRoot = merged.Root ?? throw new InvalidOperationException("Missing root element.");
+        Equal(mergedRoot.Attribute("tests")?.Value, "6", "total testcases across imported and synthetic suites");
+        Equal(mergedRoot.Attribute("skipped")?.Value, "1", "skipped preserved");
+        Equal(mergedRoot.Attribute("errors")?.Value, "2", "timeout and post-xml crash recorded as errors");
+        Equal(mergedRoot.Attribute("failures")?.Value, "0", "failures count matches");
+    }
+
+    private sealed class TestExeTargetRules : TargetRules
+    {
+        public TestExeTargetRules(string name, string source, params string[] tags)
+            : base(name, ".", name + ".Target.cs")
+        {
+            Category = BuildTargetCategory.Tests;
+            Kind = BuildTargetKind.Executable;
+            Sources(source);
+            if(tags.Length > 0)
+            {
+                Tags(tags);
+            }
+        }
     }
 
     private sealed class CategorizedTargetRules : TargetRules

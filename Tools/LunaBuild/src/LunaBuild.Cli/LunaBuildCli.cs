@@ -27,11 +27,20 @@ public static class LunaBuildCli
                 (commandArguments, runArguments) = SplitRunArguments(commandArguments);
                 commandArguments = NormalizeRunTargetArgument(commandArguments);
             }
+            else if(string.Equals(command, "test", StringComparison.OrdinalIgnoreCase))
+            {
+                (commandArguments, runArguments) = SplitRunArguments(commandArguments);
+                commandArguments = NormalizeTestTargetArguments(commandArguments);
+            }
             else if(string.Equals(command, "package", StringComparison.OrdinalIgnoreCase))
             {
                 commandArguments = NormalizeRunTargetArgument(commandArguments);
             }
             var options = CommandLineOptions.Parse(commandArguments);
+            if(!string.Equals(command, "test", StringComparison.OrdinalIgnoreCase))
+            {
+                options.ValidateNonTestCommand(command);
+            }
             return command switch
             {
                 "inspect" => Inspect(options),
@@ -40,6 +49,7 @@ public static class LunaBuildCli
                 "clean" => Clean(options),
                 "install" => Install(options),
                 "run" => RunTarget(options, runArguments),
+                "test" => Test(options, runArguments),
                 "package" => Package(options),
                 _ => UnknownCommand(command),
             };
@@ -224,6 +234,253 @@ public static class LunaBuildCli
 
         Console.WriteLine($"Running {target.Name}: {executable}");
         return RunProcess(executable, arguments);
+    }
+
+    private static int Test(CommandLineOptions options, IReadOnlyList<string> extraArguments)
+    {
+        if(options.AllTargets)
+        {
+            throw new ArgumentException("test cannot be combined with --all.");
+        }
+        if(options.TargetCategories.Count > 0)
+        {
+            throw new ArgumentException("test cannot be combined with --category.");
+        }
+
+        var context = CreateBuildContext(options);
+        var workspace = context.Workspace;
+        var selectedTargets = TestTargetSelector.Select(
+            context.Targets,
+            options.TargetNames,
+            options.IncludeTags,
+            options.ExcludeTags);
+
+        if(selectedTargets.Count == 0)
+        {
+            Console.WriteLine("No matching test targets found.");
+            return 0;
+        }
+
+        if(options.ListOnly)
+        {
+            foreach(var target in selectedTargets)
+            {
+                var tags = target.Tags.Count == 0
+                    ? string.Empty
+                    : $" ({string.Join(", ", target.Tags)})";
+                Console.WriteLine($"{target.QualifiedName}{tags}");
+            }
+            return 0;
+        }
+
+        var targetNames = selectedTargets.Select(target => target.QualifiedName).ToArray();
+        var graph = new CppTargetGraphGenerator().GenerateTargets(workspace, context.BuildOptions, context.Targets, targetNames);
+        if(!options.NoBuild)
+        {
+            var buildResult = ExecuteBuild(workspace, graph, options.ForceRebuild);
+            Console.WriteLine(buildResult.UpToDate
+                ? $"Build up to date. Nodes: {buildResult.NodesVisited}"
+                : $"Build finished. Nodes: {buildResult.NodesVisited}, Actions: {buildResult.ActionsExecuted}");
+        }
+
+        var junitOutputPath = options.JUnitOutputPath ?? options.OutputPath;
+        var tempJUnitDirectory = junitOutputPath is null
+            ? null
+            : Path.Combine(Path.GetTempPath(), "LunaBuildTestReports_" + Guid.NewGuid().ToString("N"));
+        if(tempJUnitDirectory is not null)
+        {
+            Directory.CreateDirectory(tempJUnitDirectory);
+        }
+
+        var results = new TargetTestExecutionResult[selectedTargets.Count];
+        var executed = new bool[selectedTargets.Count];
+        var hasCustomReporter = extraArguments.Any(arg =>
+            string.Equals(arg, "--reporter", StringComparison.OrdinalIgnoreCase) ||
+            arg.StartsWith("--reporter=", StringComparison.OrdinalIgnoreCase));
+        var outputLock = new object();
+        var failedFlag = 0;
+
+        try
+        {
+            using var semaphore = new SemaphoreSlim(options.Jobs, options.Jobs);
+            var tasks = new List<Task>(selectedTargets.Count);
+            var totalStopwatch = Stopwatch.StartNew();
+
+            for(var i = 0; i < selectedTargets.Count; ++i)
+            {
+                var index = i;
+                var target = selectedTargets[i];
+                tasks.Add(Task.Run(async () =>
+                {
+                    await semaphore.WaitAsync().ConfigureAwait(false);
+                    try
+                    {
+                        if(options.FailFast && Volatile.Read(ref failedFlag) != 0)
+                        {
+                            return;
+                        }
+
+                        var executable = BuildGraphQueries.FindRunnableOutput(workspace, graph, target.QualifiedName)
+                            ?? throw new InvalidOperationException($"Target `{target.QualifiedName}` did not produce a runnable output.");
+                        if(!File.Exists(executable))
+                        {
+                            throw new FileNotFoundException($"Runnable output is missing for test target `{target.QualifiedName}`: {executable}", executable);
+                        }
+
+                        var args = new List<string>();
+                        if(!string.IsNullOrWhiteSpace(options.TestFilter))
+                        {
+                            args.Add("--filter");
+                            args.Add(options.TestFilter);
+                        }
+                        string? tempXmlPath = null;
+                        if(tempJUnitDirectory is not null && !hasCustomReporter)
+                        {
+                            var safeName = string.Concat(target.QualifiedName.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+                            tempXmlPath = Path.Combine(tempJUnitDirectory, $"{safeName}.xml");
+                            args.Add("--reporter");
+                            args.Add("junit");
+                            args.Add("--report-file");
+                            args.Add(tempXmlPath);
+                        }
+                        args.AddRange(extraArguments);
+
+                        var result = await RunTestProcessAsync(target.QualifiedName, executable, args, options.TimeoutSeconds, tempXmlPath).ConfigureAwait(false);
+                        results[index] = result;
+                        executed[index] = true;
+                        if(!result.Passed || result.TimedOut)
+                        {
+                            Interlocked.Exchange(ref failedFlag, 1);
+                        }
+
+                        lock(outputLock)
+                        {
+                            var status = TestExitClassifier.DescribeStatus(result.ExitCode, result.TimedOut);
+                            Console.WriteLine($"[{status}] {result.TargetName} ({result.Duration.TotalSeconds:F2}s)");
+                            if(!result.Passed || result.TimedOut || options.Verbose)
+                            {
+                                if(!string.IsNullOrWhiteSpace(result.Stdout))
+                                {
+                                    Console.WriteLine(result.Stdout.TrimEnd());
+                                }
+                                if(!string.IsNullOrWhiteSpace(result.Stderr))
+                                {
+                                    Console.Error.WriteLine(result.Stderr.TrimEnd());
+                                }
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        semaphore.Release();
+                    }
+                }));
+            }
+
+            Task.WhenAll(tasks).GetAwaiter().GetResult();
+            totalStopwatch.Stop();
+
+            var completedResults = new List<TargetTestExecutionResult>();
+            for(var i = 0; i < selectedTargets.Count; ++i)
+            {
+                if(executed[i])
+                {
+                    completedResults.Add(results[i]);
+                }
+            }
+
+            var passedCount = completedResults.Count(r => r.Passed && !r.TimedOut);
+            var failedCount = completedResults.Count - passedCount;
+            var skippedTargets = selectedTargets.Count - completedResults.Count;
+            Console.WriteLine($"Test summary: {completedResults.Count} ran, {passedCount} passed, {failedCount} failed, {skippedTargets} not run ({totalStopwatch.Elapsed.TotalSeconds:F2}s).");
+
+            if(junitOutputPath is not null)
+            {
+                JUnitReportMerger.Write(completedResults, junitOutputPath);
+                Console.WriteLine($"JUnit report written: {Path.GetFullPath(junitOutputPath)}");
+            }
+
+            return failedCount == 0 ? 0 : 1;
+        }
+        finally
+        {
+            if(tempJUnitDirectory is not null && Directory.Exists(tempJUnitDirectory))
+            {
+                try
+                {
+                    Directory.Delete(tempJUnitDirectory, recursive: true);
+                }
+                catch
+                {
+                    // Best-effort cleanup for temporary JUnit reports.
+                }
+            }
+        }
+    }
+
+    private static async Task<TargetTestExecutionResult> RunTestProcessAsync(
+        string targetName,
+        string executable,
+        IReadOnlyList<string> arguments,
+        int timeoutSeconds,
+        string? junitXmlPath)
+    {
+        using var process = new Process();
+        process.StartInfo = new ProcessStartInfo
+        {
+            FileName = executable,
+            WorkingDirectory = Path.GetDirectoryName(executable) ?? Environment.CurrentDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach(var argument in arguments)
+        {
+            process.StartInfo.ArgumentList.Add(argument);
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        process.Start();
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+
+        var timedOut = false;
+        using var cts = timeoutSeconds > 0
+            ? new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds))
+            : new CancellationTokenSource();
+        try
+        {
+            await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+        }
+        catch(OperationCanceledException)
+        {
+            timedOut = true;
+            TryKill(process);
+            try
+            {
+                await process.WaitForExitAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                // Ignore race where process already exited.
+            }
+        }
+
+        var stdout = await stdoutTask.ConfigureAwait(false);
+        var stderr = await stderrTask.ConfigureAwait(false);
+        stopwatch.Stop();
+        var exitCode = timedOut ? -1 : process.ExitCode;
+        var passed = !timedOut && exitCode == 0;
+        return new TargetTestExecutionResult(
+            targetName,
+            executable,
+            passed,
+            timedOut,
+            exitCode,
+            stopwatch.Elapsed,
+            stdout,
+            stderr,
+            junitXmlPath);
     }
 
     private static int Clean(CommandLineOptions options)
@@ -1824,17 +2081,62 @@ public static class LunaBuildCli
         return new[] { "--target", args[0] }.Concat(args.Skip(1)).ToArray();
     }
 
+    private static string[] NormalizeTestTargetArguments(string[] args)
+    {
+        var valueOptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "--root", "--output", "--format", "--vscode-debugger", "--vscode-debuggers",
+            "--target", "--category", "--categories", "--mode", "--platform", "--arch", "--rhi",
+            "--apple-sdk", "--macos-deployment-target", "--ios-deployment-target",
+            "--ios-bundle-identifier", "--ios-codesign-identity", "--ios-provisioning-profile",
+            "--property", "--tag", "--exclude-tag", "--filter", "--jobs", "-j", "--timeout", "--junit",
+        };
+        var normalized = new List<string>(args.Length);
+        for(var i = 0; i < args.Length; ++i)
+        {
+            var token = args[i];
+            if(token.StartsWith("-", StringComparison.Ordinal))
+            {
+                normalized.Add(token);
+                if(valueOptions.Contains(token) && i + 1 < args.Length)
+                {
+                    normalized.Add(args[++i]);
+                }
+                else if(token.StartsWith("--", StringComparison.Ordinal) &&
+                    !token.Contains('=', StringComparison.Ordinal) &&
+                    !IsKnownStandaloneOption(token) &&
+                    i + 1 < args.Length &&
+                    !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                {
+                    normalized.Add(args[++i]);
+                }
+                continue;
+            }
+            normalized.Add("--target");
+            normalized.Add(token);
+        }
+        return normalized.ToArray();
+    }
+
+    private static bool IsKnownStandaloneOption(string option)
+    {
+        return option.ToLowerInvariant() is
+            "--all" or "--force" or "--full" or "--static" or "--shared" or
+            "--list" or "--no-build" or "--fail-fast" or "--verbose";
+    }
+
     private static void PrintUsage()
     {
-        Console.WriteLine("Usage: lunabuild <inspect|generate|build|clean|install|run|package> [options]");
+        Console.WriteLine("Usage: lunabuild <inspect|generate|build|clean|install|run|test|package> [options]");
         Console.WriteLine();
         Console.WriteLine("Options:");
         Console.WriteLine("  --root <path>       Host project root. Defaults to auto-discovery.");
-        Console.WriteLine("  --output <path>     Graph output path for generate, or optional debug dump for build.");
+        Console.WriteLine("  --output <path>     Graph output path for generate, optional dump for build, or JUnit path for test.");
         Console.WriteLine("  --format <name>     rules, json, compile_commands, vs2022, vscode, or xcode.");
         Console.WriteLine("  --vscode-debugger <name>");
         Console.WriteLine("                       VSCode launch debugger: cppvsdbg, cppdbg, or lldb-dap. Can repeat or use commas.");
         Console.WriteLine("  --target <name>     Select a host target, or use <Project>.<Target> for an imported target.");
+        Console.WriteLine("                      Repeatable or comma-separated for `test`.");
         Console.WriteLine("  --all               Select all discovered targets.");
         Console.WriteLine("  --category <name>   Filter all-target operations by Engine, Tests, Examples, or Tools. Can repeat or use commas.");
         Console.WriteLine("  --force             Force build actions to run even when up to date.");
@@ -1861,6 +2163,20 @@ public static class LunaBuildCli
         Console.WriteLine("Run:");
         Console.WriteLine("  lunabuild run --target <name> -- [program arguments]");
         Console.WriteLine("  lunabuild run <name> -- [program arguments]");
+        Console.WriteLine();
+        Console.WriteLine("Test:");
+        Console.WriteLine("  lunabuild test [target...] [options] -- [test arguments]");
+        Console.WriteLine("  --tag <tags>        Include test targets matching any tag. Can repeat or use commas.");
+        Console.WriteLine("  --exclude-tag <tags>");
+        Console.WriteLine("                      Exclude test targets matching any tag. Can repeat or use commas.");
+        Console.WriteLine("  --filter <pattern>  Forward --filter <pattern> to each test executable.");
+        Console.WriteLine("  --jobs, -j <N>      Maximum test executables to run concurrently. Default: 1.");
+        Console.WriteLine("  --timeout <sec>     Per-target timeout in seconds (0 = infinite). Default: 120.");
+        Console.WriteLine("  --list              List matching test targets without building or running.");
+        Console.WriteLine("  --no-build          Run existing test binaries without invoking the build.");
+        Console.WriteLine("  --fail-fast         Stop launching remaining test targets after first failure.");
+        Console.WriteLine("  --junit <path>      Write merged JUnit XML report to <path>.");
+        Console.WriteLine("  --verbose           Print stdout/stderr even for passing test targets.");
         Console.WriteLine();
         Console.WriteLine("Package:");
         Console.WriteLine("  lunabuild package <name> --platform MacOS --arch arm64 [--output <app-or-dir>]");
@@ -1913,6 +2229,30 @@ internal sealed class CommandLineOptions
     public string? OutputPath { get; private init; }
 
     public string? TargetName { get; private init; }
+
+    public IReadOnlyList<string> TargetNames { get; private init; } = Array.Empty<string>();
+
+    public IReadOnlyList<string> IncludeTags { get; private init; } = Array.Empty<string>();
+
+    public IReadOnlyList<string> ExcludeTags { get; private init; } = Array.Empty<string>();
+
+    public string? TestFilter { get; private init; }
+
+    public int Jobs { get; private init; } = 1;
+
+    public int TimeoutSeconds { get; private init; } = 120;
+
+    public bool ListOnly { get; private init; }
+
+    public bool NoBuild { get; private init; }
+
+    public bool FailFast { get; private init; }
+
+    public string? JUnitOutputPath { get; private init; }
+
+    public bool Verbose { get; private init; }
+
+    public bool HasTestOnlyOptions { get; private init; }
 
     public bool AllTargets { get; private init; }
 
@@ -1974,7 +2314,57 @@ internal sealed class CommandLineOptions
                     }
                     break;
                 case "--target":
-                    options.TargetName = RequireValue(args, ref i, "--target");
+                    foreach(var target in ParseList(RequireValue(args, ref i, "--target")))
+                    {
+                        options.TargetNames.Add(target);
+                    }
+                    break;
+                case "--tag":
+                    options.HasTestOnlyOptions = true;
+                    foreach(var tag in ParseList(RequireValue(args, ref i, "--tag")))
+                    {
+                        options.IncludeTags.Add(tag);
+                    }
+                    break;
+                case "--exclude-tag":
+                    options.HasTestOnlyOptions = true;
+                    foreach(var tag in ParseList(RequireValue(args, ref i, "--exclude-tag")))
+                    {
+                        options.ExcludeTags.Add(tag);
+                    }
+                    break;
+                case "--filter":
+                    options.HasTestOnlyOptions = true;
+                    options.TestFilter = RequireValue(args, ref i, "--filter");
+                    break;
+                case "--jobs":
+                case "-j":
+                    options.HasTestOnlyOptions = true;
+                    options.Jobs = ParseInt(RequireValue(args, ref i, args[i]), args[i], minValue: 1);
+                    break;
+                case "--timeout":
+                    options.HasTestOnlyOptions = true;
+                    options.TimeoutSeconds = ParseInt(RequireValue(args, ref i, "--timeout"), "--timeout", minValue: 0);
+                    break;
+                case "--list":
+                    options.HasTestOnlyOptions = true;
+                    options.ListOnly = true;
+                    break;
+                case "--no-build":
+                    options.HasTestOnlyOptions = true;
+                    options.NoBuild = true;
+                    break;
+                case "--fail-fast":
+                    options.HasTestOnlyOptions = true;
+                    options.FailFast = true;
+                    break;
+                case "--junit":
+                    options.HasTestOnlyOptions = true;
+                    options.JUnitOutputPath = RequireValue(args, ref i, "--junit");
+                    break;
+                case "--verbose":
+                    options.HasTestOnlyOptions = true;
+                    options.Verbose = true;
                     break;
                 case "--all":
                     options.AllTargets = true;
@@ -2040,15 +2430,27 @@ internal sealed class CommandLineOptions
                     throw new ArgumentException($"Unknown option: {args[i]}");
             }
         }
-        if(options.AllTargets && !string.IsNullOrWhiteSpace(options.TargetName))
+        if(options.AllTargets && options.TargetNames.Count > 0)
         {
             throw new ArgumentException("--all cannot be combined with --target.");
         }
-        if(options.TargetCategories.Count > 0 && !string.IsNullOrWhiteSpace(options.TargetName))
+        if(options.TargetCategories.Count > 0 && options.TargetNames.Count > 0)
         {
             throw new ArgumentException("--category cannot be combined with --target.");
         }
         return options.ToImmutable();
+    }
+
+    public void ValidateNonTestCommand(string command)
+    {
+        if(HasTestOnlyOptions)
+        {
+            throw new ArgumentException($"Test-only options (--tag, --exclude-tag, --filter, --jobs, --timeout, --list, --no-build, --fail-fast, --junit, --verbose) cannot be used with `{command}`.");
+        }
+        if(TargetNames.Count > 1)
+        {
+            throw new ArgumentException($"Command `{command}` accepts at most one --target.");
+        }
     }
 
     public BuildOptions ToBuildOptions(BuildProjectDefinition projectDefinition)
@@ -2156,6 +2558,20 @@ internal sealed class CommandLineOptions
         throw new ArgumentException($"{optionName} has invalid value: {value}");
     }
 
+    private static int ParseInt(string value, string optionName, int minValue)
+    {
+        if(int.TryParse(value, out var parsed) && parsed >= minValue)
+        {
+            return parsed;
+        }
+        throw new ArgumentException($"{optionName} has invalid value: {value} (expected integer >= {minValue}).");
+    }
+
+    private static IEnumerable<string> ParseList(string value)
+    {
+        return value.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
     private static IEnumerable<BuildTargetCategory> ParseCategories(string value)
     {
         foreach(var part in value.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -2192,7 +2608,18 @@ internal sealed class CommandLineOptions
     {
         public string? RootDirectory { get; set; }
         public string? OutputPath { get; set; }
-        public string? TargetName { get; set; }
+        public List<string> TargetNames { get; } = new();
+        public List<string> IncludeTags { get; } = new();
+        public List<string> ExcludeTags { get; } = new();
+        public string? TestFilter { get; set; }
+        public int Jobs { get; set; } = 1;
+        public int TimeoutSeconds { get; set; } = 120;
+        public bool ListOnly { get; set; }
+        public bool NoBuild { get; set; }
+        public bool FailFast { get; set; }
+        public string? JUnitOutputPath { get; set; }
+        public bool Verbose { get; set; }
+        public bool HasTestOnlyOptions { get; set; }
         public bool AllTargets { get; set; }
         public List<BuildTargetCategory> TargetCategories { get; } = new();
         public bool ForceRebuild { get; set; }
@@ -2215,11 +2642,24 @@ internal sealed class CommandLineOptions
 
         public CommandLineOptions ToImmutable()
         {
+            var distinctTargets = TargetNames.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             return new CommandLineOptions
             {
                 RootDirectory = RootDirectory,
                 OutputPath = OutputPath,
-                TargetName = TargetName,
+                TargetName = distinctTargets.Length > 0 ? distinctTargets[0] : null,
+                TargetNames = distinctTargets,
+                IncludeTags = IncludeTags.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                ExcludeTags = ExcludeTags.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                TestFilter = TestFilter,
+                Jobs = Jobs,
+                TimeoutSeconds = TimeoutSeconds,
+                ListOnly = ListOnly,
+                NoBuild = NoBuild,
+                FailFast = FailFast,
+                JUnitOutputPath = JUnitOutputPath,
+                Verbose = Verbose,
+                HasTestOnlyOptions = HasTestOnlyOptions,
                 AllTargets = AllTargets,
                 TargetCategories = TargetCategories.Distinct().OrderBy(category => category.ToString(), StringComparer.Ordinal).ToArray(),
                 ForceRebuild = ForceRebuild,

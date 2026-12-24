@@ -68,7 +68,7 @@ namespace Luna
             {
                 wchar_t* buf = utf8_to_wchar_buffered(name);
                 auto r = SetThreadDescription(h, buf);
-                memfree(buf);
+                Luna::memfree(buf);
                 if (FAILED(r))
                 {
                     lupanic();

@@ -33,3 +33,4 @@
     3. The programming guide of every component of the feature, from feature initialization to shutdown.
     4. When needed, provide code examples that describe the feature.
 - The documentation should not mention ADR pages, they are kept in separate sites.
+- The documentation should not contain page titles (for example, with `#` header marker), since Obsidian uses the file name as the title of the page, writing titles in the page will cause the same title being displayed twice.

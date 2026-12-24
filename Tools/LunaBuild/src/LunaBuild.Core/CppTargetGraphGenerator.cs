@@ -70,6 +70,62 @@ public sealed class CppTargetGraphGenerator
             .MergeMetadata(builder.AdditionalProjects, builder.AdditionalConfigurations);
     }
 
+    public BuildGraph GenerateTargets(
+        BuildWorkspace workspace,
+        BuildOptions options,
+        IReadOnlyList<BuildTargetDefinition> targets,
+        IReadOnlyList<string> targetNames)
+    {
+        if(targetNames.Count == 0)
+        {
+            throw new ArgumentException("At least one target name is required.", nameof(targetNames));
+        }
+
+        var selectedTargets = new List<BuildTargetDefinition>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var name in targetNames)
+        {
+            var resolved = ResolveTarget(targets, name)
+                ?? throw new ArgumentException($"Target does not exist: {name}");
+            if(seen.Add(resolved.QualifiedName))
+            {
+                selectedTargets.Add(resolved);
+            }
+        }
+
+        var orderedTargets = selectedTargets
+            .OrderBy(target => target.QualifiedName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var targetMap = targets.ToDictionary(target => target.QualifiedName, StringComparer.OrdinalIgnoreCase);
+        var builder = new CppTargetGraphBuilder(workspace, options, targetMap);
+        foreach(var target in orderedTargets)
+        {
+            builder.AddTarget(target.QualifiedName);
+        }
+
+        var targetIds = orderedTargets
+            .Select(target => BuildGraphIds.Target(target.QualifiedName))
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        builder.AddNode(new BuildGraphNode(
+            Id: BuildGraphIds.AllTargets,
+            Kind: BuildGraphNodeKind.Phony,
+            Path: null,
+            Command: null,
+            Dependencies: targetIds,
+            OrderOnlyDependencies: Array.Empty<string>(),
+            Outputs: Array.Empty<string>(),
+            Depfiles: Array.Empty<string>()));
+
+        return new BuildGraph(
+            Version: 2,
+            Options: options,
+            Nodes: builder.Nodes,
+            Targets: new[] { BuildGraphIds.AllTargets })
+            .AddMetadata(targets)
+            .MergeMetadata(builder.AdditionalProjects, builder.AdditionalConfigurations);
+    }
+
     private static bool ShouldIncludeRootTarget(
         BuildTargetDefinition target,
         IReadOnlySet<BuildTargetCategory>? categoryFilter)
