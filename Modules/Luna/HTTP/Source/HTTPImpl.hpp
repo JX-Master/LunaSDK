@@ -4,7 +4,7 @@
 * and license in LICENSE.txt
 *
 * @file HTTPImpl.hpp
-* @author Codex
+* @author JXMaster
 * @date 2026/12/22
 */
 #pragma once

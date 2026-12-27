@@ -4,7 +4,7 @@
 * and license in LICENSE.txt
 *
 * @file TLSNetwork.hpp
-* @author Codex
+* @author JXMaster
 * @date 2026/12/21
 */
 #pragma once

@@ -4,7 +4,7 @@
 * and license in LICENSE.txt
 *
 * @file HTTPS.cpp
-* @author Codex
+* @author JXMaster
 * @date 2026/12/22
 */
 #include <Luna/Runtime/PlatformDefines.hpp>
