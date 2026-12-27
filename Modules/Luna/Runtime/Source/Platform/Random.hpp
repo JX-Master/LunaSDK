@@ -4,7 +4,7 @@
 * and license in LICENSE.txt
 *
 * @file Random.hpp
-* @author Codex
+* @author JXMaster
 * @date 2026/12/20
 */
 #pragma once

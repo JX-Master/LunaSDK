@@ -18,6 +18,7 @@ including archives kept directly in `SDKs` by older setup scripts.
 
 ## Zip dependencies
 
+- SQLite 3.55.0 is installed from the [autoconf archive](https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz) into `SDKs/sqlite-autoconf-3550000`. The `sqlite3` static target compiles the amalgamation without loadable extensions. See [SQL Databases](../../LunaSDK-Docs/Drafts/SQL%20Databases.md).
 - libzip is installed in `SDKs/libzip-1.11.4` from its [official release](https://libzip.org/download/).
 - zlib is installed in `SDKs/zlib-1.3.2` from its [official release archive](https://zlib.net/fossils/).
 

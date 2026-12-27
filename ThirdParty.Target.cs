@@ -243,3 +243,20 @@ public sealed class VulkanMemoryAllocatorTargetRules : TargetRules
         RequiredFiles("SDKs/vulkan-memory-allocator/include/vk_mem_alloc.h");
     }
 }
+
+public sealed class SQLiteTargetRules : TargetRules
+{
+    public SQLiteTargetRules() : base("sqlite3", ".", "ThirdParty.Target.cs")
+    {
+        Kind = BuildTargetKind.StaticLibrary;
+    }
+
+    protected override void Configure(BuildWorkspace workspace, BuildOptions options)
+    {
+        var directory = SourceSdkPaths.DirectoryFor(workspace, "sqlite-autoconf");
+        PublicIncludeDirectories(directory);
+        Headers(directory + "/sqlite3.h");
+        Sources(directory + "/sqlite3.c");
+        Defines("SQLITE_OMIT_LOAD_EXTENSION", "SQLITE_DQS=0", "SQLITE_THREADSAFE=1");
+    }
+}

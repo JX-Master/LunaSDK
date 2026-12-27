@@ -4,7 +4,7 @@
 * and license in LICENSE.txt
 *
 * @file TLSNetwork.cpp
-* @author Codex
+* @author JXMaster
 * @date 2026/12/21
 */
 #include <Luna/Runtime/PlatformDefines.hpp>

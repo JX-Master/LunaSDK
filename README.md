@@ -91,6 +91,7 @@ LunaSDK uses the following third party SDKs:
 1. [.NET](https://dotnet.microsoft.com) for implementing CPPSL (Cpp Shader Language) compiler (MIT License).
 1. [LLVM](https://llvm.org) for implementing CPPSL (Cpp Shader Language) compiler (Apache-2.0 License).
 1. [Phosphor Icons](https://phosphoricons.com) for icons used by GUI module (MIT License).
+1. [SQLite](https://www.sqlite.org/) for embedded databases in the [SQL module](LunaSDK-Docs/Drafts/SQL%20Databases.md) (public domain).
 1. [Mbed TLS and TF-PSA-Crypto](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-4.1.2) for the TLS module (Apache-2.0 license option).
 1. [SharpZipLib](https://github.com/icsharpcode/SharpZipLib) for extracting bzip2 archives in LunaSetup (MIT License).
 
