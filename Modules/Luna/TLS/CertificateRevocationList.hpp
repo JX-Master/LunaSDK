@@ -4,7 +4,7 @@
 * and license in LICENSE.txt
 *
 * @file CertificateRevocationList.hpp
-* @author JXMaster
+* @author Codex
 * @date 2026/12/21
 */
 #pragma once

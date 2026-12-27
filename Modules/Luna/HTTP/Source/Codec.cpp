@@ -4,7 +4,7 @@
 * and license in LICENSE.txt
 *
 * @file Codec.cpp
-* @author JXMaster
+* @author Codex
 * @date 2026/12/22
 */
 #include "Codec.hpp"

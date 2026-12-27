@@ -4,7 +4,7 @@
 * and license in LICENSE.txt
 *
 * @file Random.cpp
-* @author JXMaster
+* @author Codex
 * @date 2026/12/20
 */
 #include "../Random.hpp"

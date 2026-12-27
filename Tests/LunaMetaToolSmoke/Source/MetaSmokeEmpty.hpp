@@ -4,7 +4,7 @@
 * and license in LICENSE.txt
 *
 * @file MetaSmokeEmpty.hpp
-* @author JXMaster
+* @author Codex
 * @date 2026/10/05
 */
 #pragma once

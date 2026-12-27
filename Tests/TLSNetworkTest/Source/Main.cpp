@@ -4,7 +4,7 @@
 * and license in LICENSE.txt
 *
 * @file Main.cpp
-* @author JXMaster
+* @author Codex
 * @date 2026/12/21
 */
 #include <Luna/Runtime/Runtime.hpp>
