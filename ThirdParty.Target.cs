@@ -92,6 +92,46 @@ public sealed class MbedTLSTargetRules : TargetRules
     }
 }
 
+public sealed class SQLiteTargetRules : TargetRules
+{
+    public SQLiteTargetRules() : base("sqlite", ".", "ThirdParty.Target.cs")
+    {
+        Kind = BuildTargetKind.StaticLibrary;
+    }
+
+    protected override void Configure(BuildWorkspace workspace, BuildOptions options)
+    {
+        var directory = SourceSdkPaths.DirectoryFor(workspace, "sqlite-autoconf");
+        Headers(directory + "/sqlite3.h");
+        IncludeDirectories(directory);
+        PublicIncludeDirectories(directory);
+        foreach(var source in SourceSdkPaths.SourcesFor(workspace, "sqlite-autoconf"))
+        {
+            Sources(directory + "/" + source);
+        }
+        Defines(
+            "SQLITE_THREADSAFE=1",
+            "SQLITE_DEFAULT_FOREIGN_KEYS=1",
+            "SQLITE_DQS=0",
+            "SQLITE_USE_URI=1",
+            "SQLITE_ENABLE_FTS5",
+            "SQLITE_OMIT_DEPRECATED",
+            "SQLITE_DEFAULT_MEMSTATUS=0");
+        if(Platform == BuildPlatform.Windows)
+        {
+            Defines("_CRT_SECURE_NO_WARNINGS");
+        }
+        else
+        {
+            Defines("_FILE_OFFSET_BITS=64");
+            if(Platform == BuildPlatform.Linux)
+            {
+                SystemLibraries("pthread", "dl", "m");
+            }
+        }
+    }
+}
+
 public sealed class ZlibTargetRules : TargetRules
 {
     public ZlibTargetRules() : base("zlib", ".", "ThirdParty.Target.cs")

@@ -294,6 +294,8 @@ namespace Luna
         inline constexpr u16 VFS = 8;
         //! The TLS module.
         inline constexpr u16 TLS = 9;
+        //! The SQL module.
+        inline constexpr u16 SQL = 10;
     }
 
     //! @addtogroup RuntimeError

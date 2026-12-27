@@ -48,3 +48,13 @@ zlib's core compression sources are built; the gzip file API is excluded.
 To upgrade a dependency, update its recipe and SHA-256, compare the selected
 source list and libzip configuration templates with upstream, run setup, then
 build and run `ZipTest` and `Tests/ZipTest/Interop.py`.
+
+## SQL dependencies
+
+- `sqlite-autoconf` is installed in `SDKs/sqlite-autoconf-3550000` from its
+  [official release archive](https://www.sqlite.org/download.html) (SQLite 3.55.0).
+
+The repository stores only the recipe and source selection list (`sqlite3.c`).
+The `sqlite` target in `ThirdParty.Target.cs` compiles SQLite as a static
+library through LunaBuild, including in shared-module builds.
+

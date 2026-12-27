@@ -21,3 +21,6 @@ Documents in this directory are drafts awaiting review and promotion into the us
 
 ## Window
 - [[Application Directories]]
+
+## SQL
+- [[SQL Databases]]
