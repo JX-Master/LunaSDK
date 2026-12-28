@@ -2,7 +2,7 @@
 
 public sealed class HTTPSTestTargetRules : TargetRules
 {
-    public HTTPSTestTargetRules() : base("HTTPSTest", "Tests/HTTPSTest", "Tests/HTTPSTest.Target.cs")
+    public HTTPSTestTargetRules() : base("HTTPSTest", "Tests/HTTPSTest", "Tests/HTTPSTest/HTTPSTest.Target.cs")
     {
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
@@ -10,6 +10,6 @@ public sealed class HTTPSTestTargetRules : TargetRules
         Tags("unit", "network");
         Headers("../Shared/HTTPChecks.hpp", "../Shared/TLSFixtures.hpp");
         Sources("Source/*.cpp");
-        DependsOn("Runtime", "Network", "TLS", "HTTP", "HTTPS", "Test");
+        DependsOn("Runtime", "Network", "TLS", "TLSNetwork", "HTTP", "HTTPS", "Test");
     }
 }

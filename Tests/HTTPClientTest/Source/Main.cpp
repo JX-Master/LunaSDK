@@ -219,6 +219,13 @@ static bool protocol_test()
     check(wire("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 103 Early Hints\r\n\r\n"
         "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
         "A;part=\"test\"\r\n0123456789\r\n0\r\nX-End: ok\r\n\r\n", {}, "0123456789", true));
+    check(wire("HTTP/1.1 200\r\nContent-Length: 2\r\n\r\nok", {}, "ok"));
+    check(wire("HTTP/1.1 200 \r\nContent-Length: 2\r\n\r\nok", {}, "ok"));
+    check(wire("HTTP/1.1 200X\r\nContent-Length: 0\r\n\r\n", E_BAD_DATA));
+    String too_many_1xx;
+    for(usize i = 0; i < 9; ++i) too_many_1xx.append("HTTP/1.1 103 Early Hints\r\n\r\n");
+    too_many_1xx.append("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+    check(wire(too_many_1xx.c_str(), E_DATA_TOO_BIG));
     check(wire("HTTP/1.0 200 OK\r\n\r\nabcdef", {}, "abcdef"));
     check(wire("HTTP/1.1 204 No Content\r\n\r\n", {}));
     check(wire("HTTP/1.1 304 Same\r\nContent-Length: 999\r\n\r\n", {}));
@@ -291,6 +298,156 @@ static bool transport_test(bool early_reply)
     return true;
 }
 
+static bool close_delimited_drain_timeout_test()
+{
+    auto listener = Network::new_tcp_socket(Network::AddressFamily::ipv4);
+    check(listener.valid());
+    check(listener.get()->bind(loopback()).valid() && listener.get()->listen(4).valid());
+    ClientEndpoint endpoint;
+    endpoint.hostname = "localhost";
+    check(listener.get()->get_local_address(endpoint.address).valid());
+    ClientOptions options;
+    options.streaming_buffer_size = 64;
+    auto client = new_client(endpoint, options);
+    check(client.valid());
+    RequestOptions stream;
+    stream.receive_mode = ReceiveMode::streaming;
+    stream.receive_idle_timeout_ms = 50;
+    stream.timeout_ms = 5000;
+    auto x = client.get()->submit({}, stream);
+    check(x.valid());
+
+    Ref<Network::ITCPSocket> peer;
+    String request;
+    bool sent_reply = false;
+    bool got_head = false;
+    bool got_body = false;
+    u64 end = timeout();
+    while(get_ticks() < end && !(got_head && got_body && sent_reply))
+    {
+        ClientEvent event;
+        auto n = client.get()->poll({&event, 1}, 0);
+        check(n.valid());
+        if(n.get())
+        {
+            if(event.type == ClientEventType::headers_received) got_head = true;
+            else if(event.type == ClientEventType::body_available) got_body = true;
+            else check(false);
+        }
+        if(!peer)
+        {
+            Network::SocketAddress address;
+            auto accepted = listener.get()->accept(address);
+            if(accepted.valid()) peer = accepted.get();
+            else check(accepted.errcode() == E_NOT_READY);
+        }
+        if(peer && !sent_reply)
+        {
+            c8 buffer[512];
+            usize size;
+            RV r = peer->receive(buffer, sizeof(buffer), &size);
+            if(r.valid()) request.append(buffer, size);
+            else check(r.errcode() == E_NOT_READY);
+            if(request.find("\r\n\r\n") != String::npos)
+            {
+                const c8 reply[] = "HTTP/1.0 200 OK\r\n\r\nhello";
+                usize sent = 0;
+                check(peer->send(reply, sizeof(reply) - 1, &sent).valid() && sent == sizeof(reply) - 1);
+                peer->close();
+                sent_reply = true;
+            }
+        }
+    }
+    check(got_head && got_body && sent_reply);
+    // Allow the client to observe TCP FIN while "hello" remains undrained in the ring.
+    u64 read_fin_end = get_ticks() + (u64)(get_ticks_per_second() * 0.02);
+    while(get_ticks() < read_fin_end)
+    {
+        ClientEvent event;
+        auto n = client.get()->poll({&event, 1}, 1);
+        check(n.valid() && !n.get());
+    }
+    // Exceed receive_idle_timeout_ms before draining; the exchange must not time out.
+    sleep(80);
+    ClientEvent event;
+    auto n = client.get()->poll({&event, 1}, 0);
+    check(n.valid() && !n.get());
+    check(x.get()->get_status() != ExchangeState::error);
+
+    c8 data[16] = {};
+    usize received = 0;
+    check(x.get()->receive(data, sizeof(data), &received).valid() && received == 5 && !memcmp(data, "hello", 5));
+    check(x.get()->receive(data, sizeof(data), &received).valid() && received == 0);
+    check(wait_event(client.get().get(), nullptr, event) && event.type == ClientEventType::completed);
+    check(x.get()->take_response().valid());
+    return true;
+}
+
+static bool request_content_length_header_test()
+{
+    struct Observed
+    {
+        String method;
+        bool has_content_length = false;
+        String content_length;
+    };
+    Vector<Observed> observed;
+    auto server = new_server(loopback(), [&](const Request& request) -> R<Response>
+    {
+        Observed entry;
+        entry.method = request.method.c_str();
+        for(const auto& header : request.headers)
+        {
+            if(header.name == Name("content-length"))
+            {
+                entry.has_content_length = true;
+                entry.content_length = header.value;
+            }
+        }
+        observed.push_back(move(entry));
+        return Response();
+    });
+    check(server.valid());
+    ClientEndpoint endpoint;
+    endpoint.hostname = "127.0.0.1";
+    check(server.get()->get_local_address(endpoint.address).valid());
+    auto client = new_client(endpoint);
+    check(client.valid());
+
+    struct Case
+    {
+        const c8* method;
+        const c8* body;
+        bool expect_header;
+        const c8* expect_value;
+    };
+    const Case cases[] = {
+        {"GET", "", false, ""},
+        {"HEAD", "", false, ""},
+        {"DELETE", "", false, ""},
+        {"POST", "", true, "0"},
+        {"POST", "abc", true, "3"},
+    };
+    for(const auto& tc : cases)
+    {
+        ClientRequest request;
+        request.method = Name(tc.method);
+        usize len = strlen(tc.body);
+        if(len) request.body = Blob(tc.body, len);
+        check(client.get()->submit(move(request)).valid());
+        ClientEvent event;
+        check(wait_event(client.get().get(), server.get().get(), event) && event.type == ClientEventType::completed);
+    }
+    check(observed.size() == 5);
+    for(usize i = 0; i < 5; ++i)
+    {
+        check(!observed[i].method.compare(cases[i].method));
+        check(observed[i].has_content_length == cases[i].expect_header);
+        if(cases[i].expect_header) check(!observed[i].content_length.compare(cases[i].expect_value));
+    }
+    return true;
+}
+
 namespace
 {
     Module* const g_http_client_modules[] = { module_http() };
@@ -315,6 +472,8 @@ LUNA_TEST(HTTPClient, Concurrency) { luexpect_true(concurrency_test()); }
 LUNA_TEST(HTTPClient, Protocol) { luexpect_true(protocol_test()); }
 LUNA_TEST(HTTPClient, TransportTLS12) { luexpect_true(transport_test(true)); }
 LUNA_TEST(HTTPClient, TransportPlain) { luexpect_true(transport_test(false)); }
+LUNA_TEST(HTTPClient, CloseDelimitedDrainTimeout) { luexpect_true(close_delimited_drain_timeout_test()); }
+LUNA_TEST(HTTPClient, RequestContentLengthHeader) { luexpect_true(request_content_length_header_test()); }
 
 int main(int argc, const char* argv[])
 {

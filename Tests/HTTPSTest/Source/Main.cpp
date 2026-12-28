@@ -8,6 +8,7 @@
 * @date 2026/12/22
 */
 #include <Luna/HTTPS/HTTPS.hpp>
+#include <Luna/TLSNetwork/TLSNetwork.hpp>
 #include "../../Shared/HTTPChecks.hpp"
 #include "../../Shared/TLSFixtures.hpp"
 
@@ -286,6 +287,97 @@ static bool interop_server()
     return false;
 }
 
+static bool partial_request_half_close_test()
+{
+    auto server_context = context(Role::server, false, "http/1.1");
+    auto client_context = context(Role::client, false, "http/1.1");
+    auto server = must(HTTPS::new_server(loopback(), server_context.get(),
+        [](const Request&) -> R<Response> { return Response(); }));
+    Network::SocketAddress address;
+    check(server->get_local_address(address).valid());
+    auto socket = must(Network::new_tcp_socket(address.family));
+    check(socket->connect(address).valid());
+    u64 end = timeout();
+    while(get_ticks() < end && socket->get_status() == Network::TCPConnectionState::connecting)
+    {
+        check(server->poll(1).valid());
+        sleep(1);
+    }
+    check(socket->get_status() == Network::TCPConnectionState::connected);
+    auto tls_conn = must(TLSNetwork::new_connection(client_context.get(), socket.get(), {"service.test"}));
+    while(get_ticks() < end && tls_conn->get_status() == TLS::ConnectionState::handshaking)
+    {
+        RV r = tls_conn->handshake();
+        if(failed(r)) check(r.errcode() == E_NOT_READY);
+        check(server->poll(1).valid());
+        sleep(1);
+    }
+    check(tls_conn->get_status() == TLS::ConnectionState::connected);
+
+    constexpr c8 partial[] = "GET / HTTP/1.1\r\n";
+    usize sent = 0;
+    while(get_ticks() < end && sent < sizeof(partial) - 1)
+    {
+        usize chunk = 0;
+        RV r = tls_conn->send(partial + sent, sizeof(partial) - 1 - sent, &chunk);
+        if(r.valid()) sent += chunk;
+        else check(r.errcode() == E_NOT_READY);
+        check(server->poll(1).valid());
+        sleep(1);
+    }
+    check(sent == sizeof(partial) - 1);
+    while(get_ticks() < end && tls_conn->get_status() != TLS::ConnectionState::closed)
+    {
+        RV r = tls_conn->shutdown();
+        if(failed(r)) check(r.errcode() == E_NOT_READY);
+        check(server->poll(1).valid());
+        sleep(1);
+    }
+    check(tls_conn->get_status() == TLS::ConnectionState::closed);
+
+    String response;
+    bool got_close_notify = false;
+    while(get_ticks() < end && !got_close_notify)
+    {
+        c8 buffer[256];
+        usize received = 0;
+        RV r = tls_conn->receive(buffer, sizeof(buffer), &received);
+        if(r.valid())
+        {
+            if(!received) got_close_notify = true;
+            else response.append(buffer, received);
+        }
+        else check(r.errcode() == E_NOT_READY);
+        check(server->poll(1).valid());
+        sleep(1);
+    }
+    tls_conn.reset();
+    socket->close();
+    server->close();
+    check(got_close_notify);
+    check(response.find("HTTP/1.1 400 ") == 0);
+    return true;
+}
+
+static void uninitialized_module_test()
+{
+    lupanic_if_failed(init());
+    lupanic_if_failed(add_modules({HTTP::module_http(), TLS::module_tls()}));
+    lupanic_if_failed(init_modules());
+    auto client_context = context(Role::client, false, "http/1.1");
+    auto server_context = context(Role::server, false, "http/1.1");
+    auto address = loopback();
+    ClientEndpoint endpoint{"service.test", address};
+    luexpect_true(HTTPS::new_client(endpoint, client_context.get()).errcode() == E_BAD_CALLING_TIME);
+    luexpect_true(HTTPS::new_server(address, server_context.get(),
+        HTTP::RequestHandler([](const Request&) -> R<Response> { return Response(); })).errcode() == E_BAD_CALLING_TIME);
+    luexpect_true(HTTPS::new_server(address, server_context.get(),
+        HTTPS::RequestHandler([](const Request&, const HTTPS::RequestContext&) -> R<Response> { return Response(); })).errcode() == E_BAD_CALLING_TIME);
+    client_context.reset();
+    server_context.reset();
+    Luna::close();
+}
+
 namespace
 {
     Module* const g_https_modules[] = { HTTPS::module_https() };
@@ -305,6 +397,8 @@ LUNA_TEST(HTTPS, LoopbackIPv6MutualHTTP11) { luexpect_true(loopback_test(true, t
 LUNA_TEST(HTTPS, LoopbackIPv6ServerOnly) { luexpect_true(loopback_test(true, false, "::1", nullptr)); }
 LUNA_TEST(HTTPS, Identity) { luexpect_true(identity_test()); }
 LUNA_TEST(HTTPS, Authentication) { luexpect_true(authentication_test()); }
+LUNA_TEST(HTTPS, PartialRequestHalfClose) { luexpect_true(partial_request_half_close_test()); }
+LUNA_TEST_EX(HTTPS, UninitializedModule, { nullptr, Test::RuntimePolicy::manual, false, false }) { uninitialized_module_test(); }
 
 int main(int argc, const char** argv)
 {

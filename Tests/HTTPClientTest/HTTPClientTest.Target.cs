@@ -2,7 +2,7 @@
 
 public sealed class HTTPClientTestTargetRules : TargetRules
 {
-    public HTTPClientTestTargetRules() : base("HTTPClientTest", "Tests/HTTPClientTest", "Tests/HTTPClientTest.Target.cs")
+    public HTTPClientTestTargetRules() : base("HTTPClientTest", "Tests/HTTPClientTest", "Tests/HTTPClientTest/HTTPClientTest.Target.cs")
     {
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;

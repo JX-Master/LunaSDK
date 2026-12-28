@@ -148,7 +148,8 @@ namespace Luna::TLS
     {
         if(!out_sent_bytes) return E_BAD_ARGUMENTS;
         *out_sent_bytes = 0;
-        if(m_state != ConnectionState::connected) return E_BAD_CALLING_TIME;
+        if(m_local_closing || (m_state != ConnectionState::connected && m_state != ConnectionState::closing))
+            return E_BAD_CALLING_TIME;
         if(m_pending_data && (m_pending_data != buffer || m_pending_size != size)) return E_BAD_ARGUMENTS;
         if(!size) return ok;
         if(!buffer) return E_BAD_ARGUMENTS;
@@ -173,13 +174,16 @@ namespace Luna::TLS
     {
         if(!out_received_bytes) return E_BAD_ARGUMENTS;
         *out_received_bytes = 0;
-        if(m_state != ConnectionState::connected || m_pending_data) return E_BAD_CALLING_TIME;
+        if(m_pending_data || m_peer_closed ||
+            (m_state != ConnectionState::connected && m_state != ConnectionState::closed))
+            return E_BAD_CALLING_TIME;
         if(!size) return ok;
         if(!buffer) return E_BAD_ARGUMENTS;
         int ret = mbedtls_ssl_read(&m_ssl, static_cast<u8*>(buffer), size);
         if(ret == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY)
         {
-            m_state = ConnectionState::closing;
+            m_peer_closed = true;
+            if(m_state == ConnectionState::connected) m_state = ConnectionState::closing;
         }
         else if(ret <= 0) return handle_failure(ret == 0 ? MBEDTLS_ERR_SSL_CONN_EOF : ret);
         else *out_received_bytes = (usize)ret;
@@ -192,6 +196,7 @@ namespace Luna::TLS
         if(m_state == ConnectionState::closed) return ok;
         if(m_pending_data || (m_state != ConnectionState::connected && m_state != ConnectionState::closing))
             return E_BAD_CALLING_TIME;
+        m_local_closing = true;
         m_state = ConnectionState::closing;
         int ret = mbedtls_ssl_close_notify(&m_ssl);
         if(ret) return handle_failure(ret);

@@ -2,7 +2,7 @@
 
 public sealed class TLSNetworkTestTargetRules : TargetRules
 {
-    public TLSNetworkTestTargetRules() : base("TLSNetworkTest", "Tests/TLSNetworkTest", "Tests/TLSNetworkTest.Target.cs")
+    public TLSNetworkTestTargetRules() : base("TLSNetworkTest", "Tests/TLSNetworkTest", "Tests/TLSNetworkTest/TLSNetworkTest.Target.cs")
     {
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;

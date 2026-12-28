@@ -2,7 +2,7 @@ namespace LunaBuild.Core.Targets;
 
 public sealed class TLSTargetRules : TargetRules
 {
-    public TLSTargetRules() : base("TLS", "Modules/Luna/TLS", "Modules/Luna/TLS.Target.cs")
+    public TLSTargetRules() : base("TLS", "Modules/Luna/TLS", "Modules/Luna/TLS/TLS.Target.cs")
     {
         Headers("*.hpp", "Source/*.hpp");
         MetaHeaders("Certificate.hpp", "PrivateKey.hpp", "CertificateRevocationList.hpp",

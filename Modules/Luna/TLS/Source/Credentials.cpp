@@ -14,9 +14,37 @@
 
 namespace Luna::TLS
 {
-    static bool is_der(const u8* data)
+    static bool is_exact_der_sequence(Span<const u8> data)
     {
-        return data[0] == (MBEDTLS_ASN1_CONSTRUCTED | MBEDTLS_ASN1_SEQUENCE);
+        if(data.size() < 2 || data[0] != (MBEDTLS_ASN1_CONSTRUCTED | MBEDTLS_ASN1_SEQUENCE)) return false;
+        u8 first = data[1];
+        if(first < 0x80) return data.size() == 2 + (usize)first;
+        if(first == 0x80) return false;
+        usize len_bytes = first & 0x7F;
+        if(len_bytes > sizeof(usize) || data.size() < 2 + len_bytes || data[2] == 0) return false;
+        usize content_len = 0;
+        for(usize i = 0; i < len_bytes; ++i)
+        {
+            if(content_len > (USIZE_MAX >> 8)) return false;
+            content_len = (content_len << 8) | data[2 + i];
+        }
+        return content_len == data.size() - (2 + len_bytes);
+    }
+
+    static bool is_pem(Span<const u8> data)
+    {
+        if(data.empty() || is_exact_der_sequence(data)) return false;
+        usize size = data.size() - (data.back() == 0 ? 1 : 0);
+        if(!size || size == USIZE_MAX || memchr(data.data(), 0, size)) return false;
+        constexpr c8 marker[] = "-----BEGIN ";
+        constexpr usize marker_size = sizeof(marker) - 1;
+        if(size < marker_size) return false;
+        const u8* begin = data.data();
+        for(usize i = 0; i <= size - marker_size; ++i)
+        {
+            if(!memcmp(begin + i, marker, marker_size)) return true;
+        }
+        return false;
     }
 
     // PEM parsers expect a terminator in the supplied length. DER is a binary
@@ -26,20 +54,20 @@ namespace Luna::TLS
     {
         if(data.empty() || !data.data()) return E_BAD_ARGUMENTS;
         int result;
-        if(is_der(data.data()))
+        bool pem = is_pem(data);
+        if(!pem)
         {
-            result = parse(data.data(), data.size());
+            result = parse(data.data(), data.size(), false);
         }
         else
         {
             usize size = data.size() - (data.back() == 0 ? 1 : 0);
-            if(!size || size == USIZE_MAX || memchr(data.data(), 0, size)) return E_BAD_DATA;
-            Vector<u8> pem;
-            pem.resize(size + 1);
-            memcpy(pem.data(), data.data(), size);
-            pem[size] = 0;
-            result = parse(pem.data(), pem.size());
-            mbedtls_platform_zeroize(pem.data(), pem.size());
+            Vector<u8> pem_buf;
+            pem_buf.resize(size + 1);
+            memcpy(pem_buf.data(), data.data(), size);
+            pem_buf[size] = 0;
+            result = parse(pem_buf.data(), pem_buf.size(), true);
+            mbedtls_platform_zeroize(pem_buf.data(), pem_buf.size());
         }
         // A positive certificate parse result counts failed blocks.
         if(result == 0) return ok;
@@ -68,10 +96,10 @@ namespace Luna::TLS
     {
         if(!is_module_initialized(module_tls())) return E_BAD_CALLING_TIME;
         auto certificate = new_object<Certificate>();
-        RV result = import_resource(data, [&](const u8* bytes, usize size)
+        RV result = import_resource(data, [&](const u8* bytes, usize size, bool pem)
         {
             auto& chain = certificate->m_chain;
-            if(is_der(bytes))
+            if(!pem)
             {
                 int ret = mbedtls_x509_crt_parse_der(&chain, bytes, size);
                 if(ret) return ret;
@@ -100,7 +128,7 @@ namespace Luna::TLS
         if(!is_module_initialized(module_tls())) return E_BAD_CALLING_TIME;
         if(password.size() && !password.data()) return E_BAD_ARGUMENTS;
         auto key = new_object<PrivateKey>();
-        RV result = import_resource(data, [&](const u8* bytes, usize size)
+        RV result = import_resource(data, [&](const u8* bytes, usize size, bool)
         {
             return mbedtls_pk_parse_key(&key->m_key, bytes, size,
                 password.empty() ? nullptr : password.data(), password.size());
@@ -113,9 +141,9 @@ namespace Luna::TLS
     {
         if(!is_module_initialized(module_tls())) return E_BAD_CALLING_TIME;
         auto list = new_object<CertificateRevocationList>();
-        RV result = import_resource(data, [&](const u8* bytes, usize size)
+        RV result = import_resource(data, [&](const u8* bytes, usize size, bool pem)
         {
-            return is_der(bytes) ? mbedtls_x509_crl_parse_der(&list->m_crl, bytes, size) :
+            return !pem ? mbedtls_x509_crl_parse_der(&list->m_crl, bytes, size) :
                 mbedtls_x509_crl_parse(&list->m_crl, bytes, size);
         });
         if(failed(result)) return result.errcode();

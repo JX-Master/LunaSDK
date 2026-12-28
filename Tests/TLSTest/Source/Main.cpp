@@ -55,6 +55,18 @@ static void test_resources()
     check(failed(new_private_key(bytes(CLIENT_CERT))));
 
     auto key = must(new_private_key(bytes(CLIENT_KEY), bytes(PASSWORD)));
+    // PEM comments starting with '0' (0x30) share the DER SEQUENCE tag byte.
+    String commented_cert("01 - Root CA\n");
+    commented_cert.append(ROOT_CA);
+    auto ca_from_commented = must(new_certificate(bytes(commented_cert.c_str())));
+    check(ca_from_commented->get_der().size() == der.size());
+    check(!memcmp(ca_from_commented->get_der().data(), der.data(), der.size()));
+    String commented_key("01 - Client Key\n");
+    commented_key.append(CLIENT_KEY);
+    check(new_private_key(bytes(commented_key.c_str()), bytes(PASSWORD)).valid());
+    String commented_crl("01 - Client CRL\n");
+    commented_crl.append(CLIENT_CRL);
+    check(new_certificate_revocation_list(bytes(commented_crl.c_str())).valid());
     ContextDesc desc;
     check(new_context(desc).errcode() == E_BAD_ARGUMENTS);
     desc.trust.trusted_ca = ca.get();
@@ -298,6 +310,33 @@ static void test_callbacks()
     check(object_ref_count(owner.object()) == 1);
 }
 
+static void test_half_close(TLS::Version version)
+{
+    auto c = make_context(Role::client, false, version);
+    auto s = make_context(Role::server, false, version);
+    Session pair(c.get(), s.get());
+    check(succeeded(pair.negotiate()));
+    check(pair.client->shutdown().valid());
+    check(pair.client->get_status() == ConnectionState::closed);
+
+    u8 buffer[32] = {};
+    usize count = 0;
+    check(pair.server->receive(buffer, sizeof(buffer), &count).valid() && !count);
+    check(pair.server->get_status() == ConnectionState::closing);
+
+    constexpr c8 reply[] = "reply";
+    check(pair.server->send(reply, sizeof(reply) - 1, &count).valid() && count == sizeof(reply) - 1);
+    check(pair.server->shutdown().valid());
+    check(pair.server->get_status() == ConnectionState::closed);
+
+    check(pair.client->receive(buffer, sizeof(buffer), &count).valid() && count == sizeof(reply) - 1);
+    check(!memcmp(buffer, reply, sizeof(reply) - 1));
+    check(pair.client->get_status() == ConnectionState::closed);
+    check(pair.client->receive(buffer, sizeof(buffer), &count).valid() && !count);
+    check(pair.client->get_status() == ConnectionState::closed);
+    check(pair.client->receive(buffer, sizeof(buffer), &count).errcode() == E_BAD_CALLING_TIME);
+}
+
 static void run_tests()
 {
     test_resources();
@@ -306,6 +345,7 @@ static void run_tests()
     {
         test_session(version, false);
         test_session(version, true);
+        test_half_close(version);
         test_authentication(version);
     }
 }

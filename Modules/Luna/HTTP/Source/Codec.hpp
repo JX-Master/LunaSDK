@@ -55,6 +55,7 @@ namespace Luna::HTTP
         u64 remaining = 0;
         bool close = false;
         bool expect_continue = false;
+        u8 informational_count = 0;
         Body body;
 
         bool has_head() const { return phase != Phase::start_line && phase != Phase::headers; }

@@ -65,6 +65,7 @@ namespace Luna::HTTPS
     LUNA_HTTPS_API R<Ref<HTTP::IClient>> new_client(const HTTP::ClientEndpoint& endpoint,
         TLS::IContext* context, const HTTP::ClientOptions& options)
     {
+        if(!is_module_initialized(module_https())) return E_BAD_CALLING_TIME;
         if(!context || context->get_role() != TLS::Role::client) return E_BAD_ARGUMENTS;
         return HTTP::new_client_with_transport(endpoint, options, 443, bind_tls(context, endpoint.hostname, false));
     }
@@ -72,6 +73,7 @@ namespace Luna::HTTPS
     LUNA_HTTPS_API R<Ref<HTTP::IServer>> new_server(const Network::SocketAddress& address,
         TLS::IContext* context, HTTP::RequestHandler&& handler, const HTTP::ServerOptions& options)
     {
+        if(!is_module_initialized(module_https())) return E_BAD_CALLING_TIME;
         if(!handler || !context || context->get_role() != TLS::Role::server) return E_BAD_ARGUMENTS;
         return HTTP::new_server_with_transport(address, bind_tls(context, {}, false),
             [handler = move(handler)](const HTTP::Request& request, HTTP::ITransport*)
@@ -83,6 +85,7 @@ namespace Luna::HTTPS
     LUNA_HTTPS_API R<Ref<HTTP::IServer>> new_server(const Network::SocketAddress& address,
         TLS::IContext* context, RequestHandler&& handler, const HTTP::ServerOptions& options)
     {
+        if(!is_module_initialized(module_https())) return E_BAD_CALLING_TIME;
         if(!handler || !context || context->get_role() != TLS::Role::server) return E_BAD_ARGUMENTS;
         return HTTP::new_server_with_transport(address, bind_tls(context, {}, true),
             [handler = move(handler)](const HTTP::Request& request, HTTP::ITransport* transport)

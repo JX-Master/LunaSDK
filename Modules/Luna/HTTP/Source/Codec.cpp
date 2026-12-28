@@ -384,15 +384,17 @@ namespace Luna::HTTP
     static bool response_line(const String& line, ResponseHead& head)
     {
         const c8* p = line.data();
-        if(line.size() < 13 || p[8] != ' ' || p[12] != ' ') return false;
+        if(line.size() < 12 || p[8] != ' ' || (line.size() > 12 && p[12] != ' ')) return false;
         if(!memcmp(p, "HTTP/1.1", 8)) head.version = HTTPVersion::http_1_1;
         else if(!memcmp(p, "HTTP/1.0", 8)) head.version = HTTPVersion::http_1_0;
         else return false;
         u64 code;
-        if(!parse_decimal(p + 9, 3, code) || code < 100 || code > 599 ||
-            !validate_field_value((const u8*)p + 13, line.size() - 13)) return false;
+        if(!parse_decimal(p + 9, 3, code) || code < 100 || code > 599) return false;
+        const c8* phrase = line.size() > 12 ? p + 13 : "";
+        usize phrase_size = line.size() > 12 ? line.size() - 13 : 0;
+        if(!validate_field_value((const u8*)phrase, phrase_size)) return false;
         head.status_code = (u16)code;
-        head.reason_phrase.assign(p + 13, line.size() - 13);
+        head.reason_phrase.assign(phrase, phrase_size);
         return true;
     }
 
@@ -635,6 +637,8 @@ namespace Luna::HTTP
         return E_BAD_DATA;
     }
 
+    static constexpr u8 MAX_INFORMATIONAL_RESPONSES = 8;
+
     RV Decoder::response(Input& input, const Limits& limits, bool head, ClientResponse& response)
     {
         while(!has_head())
@@ -652,6 +656,12 @@ namespace Luna::HTTP
             u16 code = response.head.status_code;
             if(code == 101 || field_has_token(response.head.headers, Name("connection"), "upgrade"))
                 return E_NOT_SUPPORTED;
+            if(code < 200 && ++informational_count > MAX_INFORMATIONAL_RESPONSES)
+            {
+                response.head = ResponseHead();
+                phase = Phase::start_line;
+                return E_DATA_TOO_BIG;
+            }
             result = framing(response.head.headers, limits, response.head.version, false,
                 head || code < 200 || code == 204 || code == 304);
             if(result) return response_error(result);
@@ -797,6 +807,12 @@ namespace Luna::HTTP
         (void)result;
     }
 
+    static bool method_omits_zero_content_length(const Name& method)
+    {
+        return method == Name("GET") || method == Name("HEAD") ||
+            method == Name("DELETE") || method == Name("OPTIONS") || method == Name("TRACE");
+    }
+
     bool serialize_request(const ClientRequest& request, const String& authority, Vector<u8>& output)
     {
         if(!is_valid_token((const u8*)request.method.c_str(), request.method.size()) ||
@@ -831,9 +847,13 @@ namespace Luna::HTTP
             append_bytes(output, field.value.data(), field.value.size());
             append_text(output, "\r\n");
         }
-        c8 length[64];
-        snprintf(length, sizeof(length), "content-length: %llu\r\n\r\n", (unsigned long long)request.body.size());
-        append_text(output, length);
+        if(request.body.size() || !method_omits_zero_content_length(request.method))
+        {
+            c8 length[64];
+            snprintf(length, sizeof(length), "content-length: %llu\r\n", (unsigned long long)request.body.size());
+            append_text(output, length);
+        }
+        append_text(output, "\r\n");
         return true;
     }
 }

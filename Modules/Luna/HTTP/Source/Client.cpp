@@ -217,6 +217,7 @@ namespace Luna::HTTP
             {
                 if(x.decoder.phase != Decoder::Phase::until_close) return E_BAD_DATA;
                 x.decoder.phase = Decoder::Phase::done;
+                x.receive_deadline = U64_MAX;
                 return ok;
             }
         }

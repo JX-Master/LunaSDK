@@ -74,6 +74,8 @@ namespace Luna::TLS
         usize m_ip_size = 0;
         const void* m_pending_data = nullptr;
         usize m_pending_size = 0;
+        bool m_peer_closed = false;
+        bool m_local_closing = false;
 
         Connection() { mbedtls_ssl_init(&m_ssl); }
         ~Connection() { mbedtls_ssl_free(&m_ssl); }
