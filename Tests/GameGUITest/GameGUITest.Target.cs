@@ -11,7 +11,7 @@ public sealed class GameGUITestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
-        Tags("unit", "gui");
+        Tags("unit", "gui", "gpu");
         Sources("Source/**.cpp");
         DependsOn("Runtime", "GameGUI", "Test");
     }

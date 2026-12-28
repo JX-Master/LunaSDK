@@ -8,7 +8,7 @@ public sealed class TouchInputTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
-        Tags("unit", "window");
+        Tags("unit", "gui", "window", "gpu");
         Sources("Source/*.cpp");
         DependsOn("Runtime", "Window", "GUI", "EditorGUI", "GUIWindow", "Test");
     }

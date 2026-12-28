@@ -11,7 +11,7 @@ public sealed class GameGUIEditorTestTargetRules : TargetRules
         SupportedPlatforms(BuildPlatform.Windows, BuildPlatform.MacOS, BuildPlatform.Linux);
         Category = BuildTargetCategory.Tests;
         Kind = BuildTargetKind.Executable;
-        Tags("unit", "gui");
+        Tags("unit", "gui", "gpu");
         Sources("Source/**.cpp", "../../Programs/GameGUIEditor/Source/**.cpp");
         ExcludeSources("../../Programs/GameGUIEditor/Source/main.cpp");
         DependsOn("Runtime", "Window", "RHI", "RHIUtility", "Font", "VG", "GUI",
