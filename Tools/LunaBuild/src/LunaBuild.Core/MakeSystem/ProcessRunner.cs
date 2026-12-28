@@ -7,15 +7,32 @@ internal sealed record ProcessRunResult(int ExitCode, string Output);
 
 internal static class ProcessRunner
 {
+    internal static readonly string[] NestedDotNetEnvironmentVariablesToRemove =
+    [
+        "MSBuildSDKsPath",
+        "MSBuildExtensionsPath",
+        "MSBuildExtensionsPath32",
+        "MSBuildExtensionsPath64",
+        "MSBuildUserExtensionsPath",
+        "MSBUILD_EXE_PATH",
+        "MSBuildLoadMicrosoftTargetsReadOnly",
+        "DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR",
+        "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR",
+        "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_VER",
+        "DOTNET_MSBUILD_SDK_RESOLVER_OVERRIDE",
+        "DOTNET_HOST_PATH",
+    ];
+
     public static async Task<ProcessRunResult> RunAsync(
         string fileName,
         string arguments,
         string workingDirectory,
         TimeSpan timeout,
         CancellationToken cancellationToken,
-        IReadOnlyDictionary<string, string>? environmentVariables = null)
+        IReadOnlyDictionary<string, string>? environmentVariables = null,
+        IEnumerable<string>? removedEnvironmentVariables = null)
     {
-        return await RunAsync(fileName, arguments, null, workingDirectory, timeout, cancellationToken, environmentVariables);
+        return await RunAsync(fileName, arguments, null, workingDirectory, timeout, cancellationToken, environmentVariables, removedEnvironmentVariables);
     }
 
     public static async Task<ProcessRunResult> RunAsync(
@@ -24,9 +41,10 @@ internal static class ProcessRunner
         string workingDirectory,
         TimeSpan timeout,
         CancellationToken cancellationToken,
-        IReadOnlyDictionary<string, string>? environmentVariables = null)
+        IReadOnlyDictionary<string, string>? environmentVariables = null,
+        IEnumerable<string>? removedEnvironmentVariables = null)
     {
-        return await RunAsync(fileName, null, arguments, workingDirectory, timeout, cancellationToken, environmentVariables);
+        return await RunAsync(fileName, null, arguments, workingDirectory, timeout, cancellationToken, environmentVariables, removedEnvironmentVariables);
     }
 
     private static async Task<ProcessRunResult> RunAsync(
@@ -36,7 +54,8 @@ internal static class ProcessRunner
         string workingDirectory,
         TimeSpan timeout,
         CancellationToken cancellationToken,
-        IReadOnlyDictionary<string, string>? environmentVariables)
+        IReadOnlyDictionary<string, string>? environmentVariables,
+        IEnumerable<string>? removedEnvironmentVariables)
     {
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(timeout);
@@ -64,6 +83,7 @@ internal static class ProcessRunner
         {
             startInfo.Arguments = argumentString ?? string.Empty;
         }
+        RemoveEnvironmentVariables(startInfo, removedEnvironmentVariables);
         ApplyEnvironmentVariables(startInfo, environmentVariables);
 
         using var process = new Process();
@@ -111,6 +131,29 @@ internal static class ProcessRunner
         lock(outputLock)
         {
             return new ProcessRunResult(process.ExitCode, output.ToString());
+        }
+    }
+
+    internal static void RemoveEnvironmentVariables(
+        ProcessStartInfo startInfo,
+        IEnumerable<string>? variableNames)
+    {
+        if(variableNames is null)
+        {
+            return;
+        }
+
+        var namesToRemove = new HashSet<string>(variableNames, StringComparer.OrdinalIgnoreCase);
+        if(namesToRemove.Count == 0)
+        {
+            return;
+        }
+
+        foreach(var existingKey in startInfo.Environment.Keys
+            .Where(key => namesToRemove.Contains(key))
+            .ToArray())
+        {
+            startInfo.Environment.Remove(existingKey);
         }
     }
 

@@ -39,7 +39,13 @@ public sealed class DotNetBuildActionExecutor : KnownActionExecutor
             "-p:UseSharedCompilation=false",
         };
 
-        var result = await ProcessRunner.RunAsync(dotnet, args, context.Workspace.RootDirectory, _actionTimeout, cancellationToken);
+        var result = await ProcessRunner.RunAsync(
+            dotnet,
+            args,
+            context.Workspace.RootDirectory,
+            _actionTimeout,
+            cancellationToken,
+            removedEnvironmentVariables: ProcessRunner.NestedDotNetEnvironmentVariablesToRemove);
         if(result.ExitCode != 0)
         {
             throw new MakeSystemException($".NET build failed for {project}:{Environment.NewLine}{result.Output}");

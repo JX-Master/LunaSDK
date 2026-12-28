@@ -279,6 +279,9 @@ public sealed class ProjectTargetRulesProvider : ITargetRulesProvider
                 CreateNoWindow = true,
             },
         };
+        LunaBuild.Core.MakeSystem.ProcessRunner.RemoveEnvironmentVariables(
+            process.StartInfo,
+            LunaBuild.Core.MakeSystem.ProcessRunner.NestedDotNetEnvironmentVariablesToRemove);
         foreach(var argument in arguments)
         {
             process.StartInfo.ArgumentList.Add(argument);

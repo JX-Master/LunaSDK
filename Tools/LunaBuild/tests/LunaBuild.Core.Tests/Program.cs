@@ -30,6 +30,7 @@ internal static class Program
             ("custom imported build roots own the final rules assembly", CustomImportedBuildRoot),
             ("projects cannot share one build root", DuplicateBuildRoot),
             ("dotnet builds honor the requested configuration", DotNetBuildConfiguration),
+            ("dotnet builds clear inherited MSBuild environment variables", DotNetBuildClearsInheritedMsBuildEnvironment),
             ("cpp actions describe their input and output files", CppActionDescriptions),
             ("make system reports indexed task progress", IndexedTaskProgress),
             ("make system initializes each action executor once", ActionExecutorInitialization),
@@ -793,6 +794,101 @@ internal static class Program
             .GetAwaiter()
             .GetResult();
         True(File.Exists(Path.Combine(root, expectedOutput)), "release .NET output exists");
+    }
+
+    private static void DotNetBuildClearsInheritedMsBuildEnvironment()
+    {
+        var startInfo = new ProcessStartInfo();
+        startInfo.Environment.Clear();
+        startInfo.Environment["msbuildsdkspath"] = @"C:\poisoned\Sdks";
+        startInfo.Environment["MSBUILD_EXE_PATH"] = @"C:\poisoned\MSBuild.dll";
+        startInfo.Environment["MSBuildExtensionsPath"] = @"C:\poisoned\Extensions";
+        startInfo.Environment["DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR"] = @"C:\poisoned\ResolverSdks";
+        startInfo.Environment["DOTNET_HOST_PATH"] = @"C:\poisoned\dotnet.exe";
+        startInfo.Environment["DOTNET_ROOT"] = @"C:\dotnet";
+        startInfo.Environment["PATH"] = @"C:\dotnet;C:\Windows";
+
+        ProcessRunner.RemoveEnvironmentVariables(startInfo, ProcessRunner.NestedDotNetEnvironmentVariablesToRemove);
+
+        True(!startInfo.Environment.Keys.Any(key => key.Equals("MSBuildSDKsPath", StringComparison.OrdinalIgnoreCase)), "MSBuildSDKsPath removed");
+        True(!startInfo.Environment.Keys.Any(key => key.Equals("MSBUILD_EXE_PATH", StringComparison.OrdinalIgnoreCase)), "MSBUILD_EXE_PATH removed");
+        True(!startInfo.Environment.Keys.Any(key => key.Equals("MSBuildExtensionsPath", StringComparison.OrdinalIgnoreCase)), "MSBuildExtensionsPath removed");
+        True(!startInfo.Environment.Keys.Any(key => key.Equals("DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR", StringComparison.OrdinalIgnoreCase)), "resolver SDK dir removed");
+        True(!startInfo.Environment.Keys.Any(key => key.Equals("DOTNET_HOST_PATH", StringComparison.OrdinalIgnoreCase)), "DOTNET_HOST_PATH removed");
+        Equal(@"C:\dotnet", startInfo.Environment["DOTNET_ROOT"], "DOTNET_ROOT preserved");
+        Equal(@"C:\dotnet;C:\Windows", startInfo.Environment["PATH"], "PATH preserved");
+
+        using var scope = new TestScope();
+        var root = scope.Project("DotNetIsolatedEnv");
+        Write(root, "global.json", """
+            {
+              "sdk": {
+                "version": "9.0.100",
+                "rollForward": "major"
+              }
+            }
+            """);
+        Write(root, "Probe.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <TargetFramework>net9.0</TargetFramework>
+                <AssemblyName>envprobe</AssemblyName>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <NuGetAudit>false</NuGetAudit>
+              </PropertyGroup>
+            </Project>
+            """);
+        Write(root, "Program.cs", "Console.WriteLine(\"env probe\");");
+
+        var executable = OperatingSystem.IsWindows() ? "envprobe.exe" : "envprobe";
+        var expectedOutput = Path.Combine("artifacts", "bin", "Probe", "release", executable);
+        var options = BuildOptions.HostDefault() with { Mode = BuildMode.Release };
+        var payload = string.Join('\n',
+            "kind=dotnet.build",
+            "name=Probe",
+            "project=Probe.csproj",
+            $"output={expectedOutput.Replace('\\', '/')}",
+            "artifacts_dir=artifacts",
+            "mode=Release");
+        var node = new BuildGraphNode(
+            Id: "file://" + expectedOutput.Replace('\\', '/'),
+            Kind: BuildGraphNodeKind.File,
+            Path: expectedOutput,
+            Command: payload,
+            Dependencies: Array.Empty<string>(),
+            OrderOnlyDependencies: Array.Empty<string>(),
+            Outputs: Array.Empty<string>(),
+            Depfiles: Array.Empty<string>());
+        var graph = new BuildGraph(2, options, new[] { node }, new[] { node.Id });
+        var context = new MakeActionContext(
+            new BuildWorkspace(root),
+            graph,
+            node,
+            "dotnet.build",
+            payload,
+            Array.Empty<BuildGraphNode>(),
+            Array.Empty<BuildGraphNode>(),
+            Array.Empty<BuildGraphNode>());
+
+        var previousSdksPath = Environment.GetEnvironmentVariable("MSBuildSDKsPath");
+        var previousExePath = Environment.GetEnvironmentVariable("MSBUILD_EXE_PATH");
+        try
+        {
+            Environment.SetEnvironmentVariable("MSBuildSDKsPath", Path.Combine(root, "poisoned-sdks"));
+            Environment.SetEnvironmentVariable("MSBUILD_EXE_PATH", Path.Combine(root, "poisoned-msbuild.dll"));
+            new DotNetBuildActionExecutor(TimeSpan.FromMinutes(1))
+                .ExecuteAsync(context, CancellationToken.None)
+                .GetAwaiter()
+                .GetResult();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("MSBuildSDKsPath", previousSdksPath);
+            Environment.SetEnvironmentVariable("MSBUILD_EXE_PATH", previousExePath);
+        }
+
+        True(File.Exists(Path.Combine(root, expectedOutput)), "isolated .NET output exists");
     }
 
     private static void CppActionDescriptions()
