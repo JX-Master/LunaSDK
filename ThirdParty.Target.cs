@@ -102,9 +102,9 @@ public sealed class SQLiteTargetRules : TargetRules
     protected override void Configure(BuildWorkspace workspace, BuildOptions options)
     {
         var directory = SourceSdkPaths.DirectoryFor(workspace, "sqlite-autoconf");
-        Headers(directory + "/sqlite3.h");
+        Headers(directory + "/include/sqlite3.h", directory + "/include/sqlite3ext.h");
         IncludeDirectories(directory);
-        PublicIncludeDirectories(directory);
+        PublicIncludeDirectories(directory + "/include");
         foreach(var source in SourceSdkPaths.SourcesFor(workspace, "sqlite-autoconf"))
         {
             Sources(directory + "/" + source);

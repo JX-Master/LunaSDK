@@ -10,4 +10,12 @@ public sealed class TLSTargetRules : TargetRules
         Sources("Source/*.cpp");
         DependsOn("Runtime", "mbedtls");
     }
+
+    protected override void Configure(BuildWorkspace workspace, BuildOptions options)
+    {
+        if (Platform is BuildPlatform.MacOS or BuildPlatform.IOS)
+        {
+            Frameworks("Security", "CoreFoundation");
+        }
+    }
 }

@@ -337,9 +337,84 @@ static void test_half_close(TLS::Version version)
     check(pair.client->receive(buffer, sizeof(buffer), &count).errcode() == E_BAD_CALLING_TIME);
 }
 
+static void test_key_generation_and_inspection()
+{
+    check(generate_ec_p256_key_pair({}).errcode() == E_BAD_ARGUMENTS);
+    constexpr c8 gen_pass[] = "StrongTestPassphrase!2026";
+    auto gen = must(generate_ec_p256_key_pair(bytes(gen_pass)));
+    check(gen.private_key.valid());
+    check(!gen.encrypted_pkcs8_pem.empty());
+    String pem_str((const c8*)gen.encrypted_pkcs8_pem.data(), gen.encrypted_pkcs8_pem.size());
+    check(strstr(pem_str.c_str(), "-----BEGIN ENCRYPTED PRIVATE KEY-----") == pem_str.c_str());
+    check(strstr(pem_str.c_str(), "-----END ENCRYPTED PRIVATE KEY-----") != nullptr);
+    bool any_nonzero = false;
+    for(u8 b : gen.public_key_sha256) any_nonzero = any_nonzero || b != 0;
+    check(any_nonzero);
+
+    Span<const u8> pem_span(gen.encrypted_pkcs8_pem.data(), gen.encrypted_pkcs8_pem.size());
+    check(new_private_key(pem_span).errcode() == E_BAD_PASSWORD);
+    check(new_private_key(pem_span, bytes("wrong-passphrase")).errcode() == E_BAD_PASSWORD);
+    auto reimported = must(new_private_key(pem_span, bytes(gen_pass)));
+    check(reimported.valid());
+
+    CsrDesc csr_desc;
+    check(create_certificate_signing_request(gen.private_key.get(), csr_desc).errcode() == E_BAD_ARGUMENTS);
+    csr_desc.common_name = "bad\nname";
+    check(create_certificate_signing_request(gen.private_key.get(), csr_desc).errcode() == E_BAD_ARGUMENTS);
+    csr_desc.common_name = "RetroVibe POS 12345";
+    auto csr = must(create_certificate_signing_request(gen.private_key.get(), csr_desc));
+    check(strstr(csr.c_str(), "-----BEGIN CERTIFICATE REQUEST-----") == csr.c_str());
+    check(strstr(csr.c_str(), "-----END CERTIFICATE REQUEST-----") != nullptr);
+
+    auto ca = must(new_certificate(bytes(ROOT_CA)));
+    auto ca_info = must(get_certificate_info(ca.get()));
+    check(ca_info.is_ca);
+    check(ca_info.valid_until > ca_info.valid_from);
+    check(!ca_info.serial.empty());
+    check(!ca_info.subject_common_name.empty());
+    check(get_certificate_info(ca.get(), 1).errcode() == E_NOT_FOUND);
+
+    auto client_cert = must(new_certificate(bytes(CLIENT_CERT)));
+    auto server_cert = must(new_certificate(bytes(SERVER_CERT)));
+    auto client_key = must(new_private_key(bytes(CLIENT_KEY), bytes(PASSWORD)));
+    auto client_info = must(get_certificate_info(client_cert.get()));
+    check(!client_info.is_ca);
+    check(client_info.valid_until > client_info.valid_from);
+    check(must(verify_key_pair(client_cert.get(), client_key.get())) == true);
+    check(must(verify_key_pair(server_cert.get(), client_key.get())) == false);
+    check(must(verify_key_pair(client_cert.get(), gen.private_key.get())) == false);
+
+    auto roots = new_system_root_certificates();
+    check(roots.valid() && roots.get()->get_num_certificates() > 0);
+}
+
+static void dump_generated_for_interop(const c8* pass)
+{
+    auto gen = must(generate_ec_p256_key_pair(bytes(pass)));
+    CsrDesc csr_desc;
+    csr_desc.common_name = "RetroVibe POS 42";
+    auto csr = must(create_certificate_signing_request(gen.private_key.get(), csr_desc));
+    String hex;
+    static constexpr c8 digits[] = "0123456789abcdef";
+    for(u8 b : gen.public_key_sha256)
+    {
+        hex.push_back(digits[b >> 4]);
+        hex.push_back(digits[b & 0x0F]);
+    }
+    String out;
+    out.append("PUBKEY_SHA256=");
+    out.append(hex);
+    out.append("\n");
+    out.append((const c8*)gen.encrypted_pkcs8_pem.data(), gen.encrypted_pkcs8_pem.size());
+    out.append(csr);
+    usize written = 0;
+    lupanic_if_failed(write_standard_output(out.data(), out.size(), &written));
+}
+
 static void run_tests()
 {
     test_resources();
+    test_key_generation_and_inspection();
     test_callbacks();
     for(auto version : {TLS::Version::tls_1_2, TLS::Version::tls_1_3})
     {
@@ -400,6 +475,16 @@ LUNA_TEST(TLS, Suite)
 
 int main(int argc, const char** argv)
 {
+    if(argc == 3 && !strcmp(argv[1], "--dump-generated"))
+    {
+        g_tls_interop_mode = true;
+        lupanic_if_failed(Luna::init());
+        lupanic_if_failed(add_modules({module_tls()}));
+        lupanic_if_failed(init_modules());
+        dump_generated_for_interop(argv[2]);
+        Luna::close();
+        return 0;
+    }
     bool client = argc == 3 && !strcmp(argv[1], "--interop-client");
     bool server = argc == 2 && !strcmp(argv[1], "--interop-server");
     if(client || server)

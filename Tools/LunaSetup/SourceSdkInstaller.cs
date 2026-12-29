@@ -100,6 +100,17 @@ internal static class SourceSdkInstaller
             }
             WriteIfChanged(Path.Combine(directory, "lib", "zip_err_str.c"), GenerateLibZipErrors(directory));
         }
+        else if(name == "sqlite-autoconf")
+        {
+            // Stage public headers into a clean include directory so upstream's VERSION file
+            // does not shadow the C++20 <version> standard header on case-insensitive filesystems.
+            var includeDirectory = Path.Combine(directory, "include");
+            Directory.CreateDirectory(includeDirectory);
+            foreach(var header in new[] { "sqlite3.h", "sqlite3ext.h" })
+            {
+                WriteIfChanged(Path.Combine(includeDirectory, header), File.ReadAllText(Path.Combine(directory, header)));
+            }
+        }
 
         var sourceDirectory = name == "libzip" ? Path.Combine(directory, "lib") : directory;
         foreach(var source in File.ReadAllLines(Path.Combine(configurationDirectory, "Sources.txt")))

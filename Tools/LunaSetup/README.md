@@ -56,5 +56,8 @@ build and run `ZipTest` and `Tests/ZipTest/Interop.py`.
 
 The repository stores only the recipe and source selection list (`sqlite3.c`).
 The `sqlite` target in `ThirdParty.Target.cs` compiles SQLite as a static
-library through LunaBuild, including in shared-module builds.
+library through LunaBuild, including in shared-module builds. Setup copies
+`sqlite3.h` and `sqlite3ext.h` into `include/` so consumers do not put
+upstream's `VERSION` file on the C++ include search path, where it would shadow
+the C++20 `<version>` header on case-insensitive filesystems such as macOS.
 
